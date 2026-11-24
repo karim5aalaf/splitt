@@ -1,0 +1,289 @@
+import * as Location from 'expo-location';
+import React, { useState } from 'react';
+import { Image, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { api, assetUrl, errorMessage } from '../lib/api';
+import { cairoDateTime, cairoTime, egp, genderLabel, num, prettyDate, prettyTime, reputationText, RIDE_STATUS, seatLabel } from '../lib/format';
+import { t } from '../lib/i18n';
+import type { Fare, Ride } from '../lib/types';
+import { MiniMap, openInMaps } from './MiniMap';
+import { Badge, Button, Card, colors, confirm, Field, H2, InfoRow, Muted, notifyUser, Row, SectionTitle, Stars } from './ui';
+
+/** Same numbers on both sides: the passenger view shows the share, the driver view shows the net. */
+export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number }) {
+  const share = myShare ?? fare.perPassenger;
+  const solo = share >= fare.total;
+  return (
+    <Card>
+      <SectionTitle>{mode === 'passenger' ? t('Your fare') : t('Earnings')}</SectionTitle>
+      {mode === 'passenger' ? (
+        <>
+          <View style={st.bigRow}>
+            <Text style={st.big}>{egp(share)}</Text>
+            <Muted>{solo ? t('full fare — travelling alone') : t('your 50% share')}</Muted>
+          </View>
+          <InfoRow label={t('Total ride fare')} value={egp(fare.total)} />
+          <InfoRow label={t('Split between')} value={solo ? t('Only you (your partner did not come)') : t('2 passengers')} />
+          <InfoRow label={t('Service fee for you')} value={egp(fare.passengerServiceFee)} />
+          {paymentMethod ? (
+            <InfoRow label={t('Payment')} value={paymentMethod === 'wallet' ? t('Paid from your wallet') : t('Cash to the driver')} strong />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <View style={st.bigRow}>
+            <Text style={st.big}>{egp(fare.driverNet)}</Text>
+            <Muted>{t('you keep')}</Muted>
+          </View>
+          <InfoRow label={t('Total fare (2 × 50%)')} value={egp(fare.total)} />
+          <InfoRow label={t('Splitt fixed fee')} value={`− ${egp(fare.platformFee)}`} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Top-down car diagram showing who sits where (front passenger seat + rear bench). */
+export function SeatMap({ seating }: { seating: Ride['seating'] }) {
+  const front = seating.filter((x) => x.seat === 'front');
+  const rear = seating.filter((x) => x.seat === 'rear');
+  const Seat = ({ p, label }: { p?: Ride['seating'][number]; label: string }) => (
+    <View style={[st.seat, p && st.seatTaken, p?.isMe && st.seatMe]}>
+      <Text style={[st.seatName, !p && { color: colors.muted }]} numberOfLines={1}>{p ? (p.isMe ? t('You') : p.name.split(' ')[0]) : label}</Text>
+      {p ? <Text style={st.seatSub}>{genderLabel(p.gender)}</Text> : null}
+    </View>
+  );
+  return (
+    <Card>
+      <SectionTitle>{t('Seating')}</SectionTitle>
+      <View style={st.car}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Seat p={front[0]} label={t('Front')} />
+          <View style={[st.seat, st.driverSeat]}><Text style={st.seatName}>{t('Driver')}</Text></View>
+        </Row>
+        <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+          <Seat p={rear[0]} label={t('Rear')} />
+          <Seat p={rear[1]} label={t('Rear')} />
+        </Row>
+      </View>
+      <Muted style={{ marginTop: 8 }}>
+        {front.length === 0 ? t('Both passengers sit in the rear.') : rear.some((r) => r.gender === 'female') && front[0]?.gender === 'male'
+          ? t('Female passenger sits in the rear, male passenger in front.') : t('One passenger in front, one in the rear.')}
+      </Muted>
+    </Card>
+  );
+}
+
+export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenger' | 'driver' }) {
+  const c = ride.checkpoint;
+  return (
+    <Card>
+      <SectionTitle>{t('Meeting checkpoint')}</SectionTitle>
+      <H2>{c.name}</H2>
+      {c.landmark ? <Muted>{c.landmark}</Muted> : null}
+      {c.area ? <Muted>{c.area.name}</Muted> : null}
+      {c.photoUrl ? <Image source={{ uri: assetUrl(c.photoUrl) }} style={st.photo} resizeMode="cover" accessibilityLabel={c.name} /> : null}
+      {c.lat != null && c.lng != null ? <MiniMap lat={c.lat} lng={c.lng} label={c.name} /> : null}
+      {viewer === 'passenger' ? (
+        <InfoRow label={t('Be there by')} value={cairoTime(ride.passengerArriveBy)} strong />
+      ) : (
+        <InfoRow label={t('Driver arrival required by')} value={cairoTime(ride.checkpointArrivalAt)} strong />
+      )}
+      <InfoRow label={t('Departure')} value={prettyTime(ride.departureTime)} />
+      {c.lat != null && c.lng != null ? (
+        <Button small variant="secondary" style={{ marginTop: 8 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(c.lat!, c.lng!, c.name)} />
+      ) : null}
+    </Card>
+  );
+}
+
+export function RideHeader({ ride }: { ride: Ride }) {
+  const s = RIDE_STATUS[ride.status];
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Row>
+          <Badge label={t(s.label)} tone={s.tone} />
+          {ride.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
+        </Row>
+        <Muted>{t('Ride #{id}', { id: ride.id })}</Muted>
+      </Row>
+      <Text style={st.dest}>{ride.destination.name}</Text>
+      <Muted>{prettyDate(ride.travelDate)} · {prettyTime(ride.departureTime)}</Muted>
+      <Muted>{t('2 passengers · ~{km} km · ~{min} min', { km: num(ride.distanceKm), min: num(ride.estDurationMin) })}</Muted>
+      {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
+    </Card>
+  );
+}
+
+export function PeopleCard({ ride, viewer }: { ride: Ride; viewer: 'passenger' | 'driver' }) {
+  return (
+    <Card>
+      <SectionTitle>{viewer === 'passenger' ? t('Driver & partner') : t('Passengers')}</SectionTitle>
+      {viewer === 'passenger' && (
+        ride.driver ? (
+          <View style={{ marginBottom: 10 }}>
+            <Text style={st.person}>{ride.driver.name}</Text>
+            <Muted>{reputationText(ride.driver.reputation)}</Muted>
+            <Muted>{ride.driver.vehicle.color} {ride.driver.vehicle.make} {ride.driver.vehicle.model} ({ride.driver.vehicle.year})</Muted>
+            <Muted>{t('Plate: {p}', { p: ride.driver.vehicle.plateNumber })}</Muted>
+            {ride.driver.phone ? <Button small variant="ghost" title={t('Call {phone}', { phone: ride.driver.phone })} onPress={() => Linking.openURL(`tel:${ride.driver!.phone}`)} /> : null}
+          </View>
+        ) : <Muted style={{ marginBottom: 10 }}>{t("No driver yet — we'll notify you as soon as one accepts.")}</Muted>
+      )}
+      {ride.seating.filter((p) => !p.isMe).map((p) => (
+        <View key={p.passengerId} style={{ marginBottom: 8 }}>
+          <Text style={st.person}>{p.name}</Text>
+          <Muted>{genderLabel(p.gender)} · {seatLabel(p.seat)} · {t('pays {amount}', { amount: egp(p.fareShare) })}</Muted>
+          <Muted>{reputationText(p.reputation)}</Muted>
+          {viewer === 'driver' ? <Muted>{p.paymentMethod === 'wallet' ? t('Pays in app') : t('Pays cash')}</Muted> : null}
+          {p.phone ? <Button small variant="ghost" title={t('Call {phone}', { phone: p.phone })} onPress={() => Linking.openURL(`tel:${p.phone}`)} /> : null}
+        </View>
+      ))}
+      {!ride.seating.some((p) => p.phone) && ride.status === 'awaiting_driver' ? (
+        <Muted>{t('Phone numbers are shared once a driver confirms the ride.')}</Muted>
+      ) : null}
+    </Card>
+  );
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  passengers_matched: 'Passengers matched',
+  driver_accepted: 'Driver accepted',
+  driver_declined: 'A driver declined',
+  driver_withdrew: 'Driver withdrew',
+  trip_arrive: 'Driver arrived at checkpoint',
+  passenger_boarded: 'Passenger boarded',
+  passenger_no_show: 'Passenger did not show up',
+  trip_start: 'Trip started',
+  trip_complete: 'Trip completed',
+  cancelled_by_passenger: 'Cancelled by a passenger',
+  cancelled_no_show: 'Cancelled — passenger did not come',
+  driver_no_show: 'Cancelled — driver did not arrive',
+  solo_accepted: 'Passenger agreed to pay the full fare',
+  expired_no_driver: 'Expired — no driver',
+};
+export const eventLabel = (e: string) => t(EVENT_LABELS[e] ?? e);
+
+export function Timeline({ ride }: { ride: Ride }) {
+  if (ride.timeline.length === 0) return null;
+  return (
+    <Card>
+      <SectionTitle>{t('Timeline')}</SectionTitle>
+      {ride.timeline.map((e, i) => (
+        <Row key={i} style={{ paddingVertical: 4, alignItems: 'flex-start' }}>
+          <View style={st.dot} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, color: colors.text }}>{eventLabel(e.event)}</Text>
+            <Muted>{cairoDateTime(e.at)}</Muted>
+          </View>
+        </Row>
+      ))}
+    </Card>
+  );
+}
+
+/** After a completed ride: rate each other person once. */
+export function RatePeople({ ride, meId, onDone }: { ride: Ride; meId: number; onDone: () => void }) {
+  const people = [
+    ...(ride.driver && ride.driver.id !== meId ? [{ id: ride.driver.id, name: ride.driver.name, role: t('Driver') }] : []),
+    ...ride.seating.filter((p) => p.passengerId !== meId && p.boardStatus !== 'no_show').map((p) => ({ id: p.passengerId, name: p.name, role: t('Passenger') })),
+  ];
+  const [stars, setStars] = useState<Record<number, number>>({});
+  const [comment, setComment] = useState('');
+  if (ride.status !== 'completed' || people.length === 0) return null;
+  const rated = new Map(ride.myRatings.map((r) => [r.rateeId, r.stars]));
+  const pending = people.filter((p) => !rated.has(p.id));
+  return (
+    <Card>
+      <SectionTitle>{t('Rate your trip')}</SectionTitle>
+      {people.map((p) => (
+        <Row key={p.id} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.person}>{p.name}</Text>
+            <Muted>{p.role}</Muted>
+          </View>
+          <Stars value={rated.get(p.id) ?? stars[p.id] ?? 0} onChange={rated.has(p.id) ? undefined : (n) => setStars({ ...stars, [p.id]: n })} />
+        </Row>
+      ))}
+      {pending.length ? (
+        <>
+          <Field label={t('Comment (optional)')} value={comment} onChangeText={setComment} />
+          <Button small title={t('Submit ratings')} disabled={pending.some((p) => !stars[p.id])} onPress={async () => {
+            for (const p of pending) await api.post(`/rides/${ride.id}/ratings`, { rateeId: p.id, stars: stars[p.id], comment: comment || undefined });
+            notifyUser(t('Thank you!'), t('Your ratings help keep Splitt safe.'));
+            onDone();
+          }} />
+        </>
+      ) : <Muted>{t('Thanks — you rated everyone on this trip.')}</Muted>}
+    </Card>
+  );
+}
+
+async function approximateLocation(): Promise<{ lat?: number; lng?: number }> {
+  try {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (perm.status !== 'granted') return {};
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  } catch {
+    return {};
+  }
+}
+
+/** Share-my-trip link (passengers) and SOS (everyone in an active ride). */
+export function SafetyActions({ ride, viewer }: { ride: Ride; viewer: 'passenger' | 'driver' }) {
+  const active = ['driver_assigned', 'driver_arrived', 'in_progress'].includes(ride.status);
+  const shareable = viewer === 'passenger' && !['cancelled', 'expired', 'completed'].includes(ride.status);
+  if (!active && !shareable) return null;
+
+  const share = async () => {
+    const r = await api.post<{ url: string }>(`/passenger/rides/${ride.id}/share`);
+    const message = t('Follow my Splitt trip to {dest}: {url}', { dest: ride.destination.name, url: r.url });
+    if (Platform.OS === 'web') {
+      try { await navigator.clipboard.writeText(r.url); } catch { /* clipboard blocked */ }
+      notifyUser(t('Trip link copied'), r.url);
+    } else {
+      await Share.share({ message });
+    }
+  };
+
+  const sos = async () => {
+    const ok = await confirm(t('Send SOS?'), t('Splitt safety will be alerted with your ride details and location. In danger, call the police on 122.'), t('Send SOS'), true);
+    if (!ok) return;
+    const loc = await approximateLocation();
+    try {
+      const r = await api.post<{ emergencyNumbers: { police: string; ambulance: string } }>(`/rides/${ride.id}/sos`, loc);
+      const call = await confirm(t('Help is on the way'), t('Our safety team has been alerted. Call the police ({n}) now?', { n: r.emergencyNumbers.police }), t('Call {n}', { n: r.emergencyNumbers.police }));
+      if (call) void Linking.openURL(`tel:${r.emergencyNumbers.police}`);
+    } catch (e) {
+      notifyUser(t('Could not send SOS'), `${errorMessage(e)}\n${t('Call the police on 122.')}`);
+    }
+  };
+
+  return (
+    <Card>
+      <SectionTitle>{t('Safety')}</SectionTitle>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {shareable ? <Button style={{ flex: 1 }} small variant="secondary" title={t('Share trip')} onPress={share} /> : null}
+        {active ? <Button style={{ flex: 1 }} small variant="danger" title={t('SOS')} onPress={sos} /> : null}
+      </Row>
+      <Muted style={{ marginTop: 6 }}>{t('Share a live trip link with family. SOS alerts Splitt safety immediately.')}</Muted>
+    </Card>
+  );
+}
+
+const st = StyleSheet.create({
+  bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
+  big: { fontSize: 30, fontWeight: '800', color: colors.primary },
+  dest: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: 10, marginBottom: 2 },
+  person: { fontSize: 16, fontWeight: '700', color: colors.text },
+  car: { borderWidth: 2, borderColor: colors.border, borderRadius: 26, padding: 14, backgroundColor: '#FAFBFB' },
+  seat: { flex: 1, maxWidth: '48%', borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10, alignItems: 'center', backgroundColor: '#fff' },
+  seatTaken: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  seatMe: { borderWidth: 2 },
+  driverSeat: { backgroundColor: '#ECEFEE' },
+  seatName: { fontSize: 14, fontWeight: '700', color: colors.text },
+  seatSub: { fontSize: 11, color: colors.muted },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, marginTop: 6 },
+  photo: { width: '100%', height: 150, borderRadius: 12, marginTop: 8 },
+});

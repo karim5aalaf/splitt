@@ -1,0 +1,91 @@
+import { useLocalSearchParams } from 'expo-router';
+import React from 'react';
+import { CheckpointCard, FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
+import { api, ApiError, errorMessage } from '../../../lib/api';
+import { cairoTime, egp } from '../../../lib/format';
+import { t } from '../../../lib/i18n';
+import { useLoader, useSession } from '../../../lib/session';
+import type { Ride } from '../../../lib/types';
+
+/** Owner rule: when the partner doesn't come, the present passenger pays the full fare or the trip is cancelled. */
+function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () => void }) {
+  const partner = ride.seating.find((s) => !s.isMe);
+  const decide = async (accept: boolean, payCash = false) => {
+    try {
+      await api.post(`/passenger/rides/${ride.id}/solo`, { accept, payCash });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'INSUFFICIENT_BALANCE') {
+        const cash = await confirm(t('Not enough wallet balance'), t('Pay the full fare of {total} in cash to the driver instead?', { total: egp(ride.fare.total) }), t('Pay cash'));
+        if (cash) return decide(true, true);
+        return;
+      }
+      notifyUser(t('Something went wrong'), errorMessage(e));
+    }
+    onChanged();
+  };
+  return (
+    <Card style={{ borderColor: colors.warn, borderWidth: 2 }}>
+      <SectionTitle>{t('Your ride partner did not come')}</SectionTitle>
+      <Muted>{t('{name} did not arrive at the checkpoint. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
+      <InfoRow label={t('Full fare')} value={egp(ride.fare.total)} strong />
+      <InfoRow label={t('Instead of')} value={egp(ride.fare.perPassenger)} />
+      {ride.soloDeadline ? <Muted>{t('Please decide before {time}, otherwise the driver may cancel the trip.', { time: cairoTime(ride.soloDeadline) })}</Muted> : null}
+      <Gap h={10} />
+      <Button title={t('Continue alone — pay {total}', { total: egp(ride.fare.total) })} onPress={async () => {
+        if (await confirm(t('Pay the full fare?'), t('You will pay {total} for this trip.', { total: egp(ride.fare.total) }), t('Continue alone'))) await decide(true);
+      }} />
+      <Gap h={8} />
+      <Button variant="danger" title={t('Cancel the trip (no charge)')} onPress={async () => {
+        if (await confirm(t('Cancel the trip?'), t('The trip will be cancelled and you will not be charged.'), t('Cancel trip'), true)) await decide(false);
+      }} />
+    </Card>
+  );
+}
+
+export default function PassengerRide() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useSession();
+  const { data: ride, error, loading, reload } = useLoader(() => api.get<Ride>(`/passenger/rides/${id}`), [id]);
+  if (error) return <Screen><ErrorState message={error} onRetry={reload} /></Screen>;
+  if (!ride || !user) return <Screen><Loading /></Screen>;
+  const canCancel = ride.status === 'awaiting_driver' || ride.status === 'driver_assigned';
+  const me = ride.seating.find((s) => s.isMe);
+  const mustChoose = ride.status === 'driver_arrived' && ride.soloStatus === 'pending' && me?.boardStatus !== 'no_show';
+
+  return (
+    <Screen refreshing={loading} onRefresh={reload}>
+      <RideHeader ride={ride} />
+      {mustChoose ? <PartnerNoShowChoice ride={ride} onChanged={reload} /> : null}
+      {ride.status === 'awaiting_driver' ? (
+        <Banner tone="warn" title={t('Matched — finding a driver')}>
+          {t("Drivers serving {area} can see your ride now. You'll be notified when one accepts.", { area: ride.checkpoint.area?.name ?? '' })}
+        </Banner>
+      ) : null}
+      {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{t('Be at the checkpoint a few minutes early.')}</Banner> : null}
+      {me?.boardStatus === 'no_show' ? (
+        me.noShowFee > 0
+          ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the checkpoint. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
+          : <Banner tone="warn" title={t('Warning: you missed this ride')}>{t('This time it is only a warning. From your next no-show, half of the fare will be charged.')}</Banner>
+      ) : null}
+      {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
+        ? <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner> : null}
+      <RatePeople ride={ride} meId={user.id} onDone={reload} />
+      <CheckpointCard ride={ride} viewer="passenger" />
+      <SafetyActions ride={ride} viewer="passenger" />
+      {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} /> : null}
+      <SeatMap seating={ride.seating} />
+      <PeopleCard ride={ride} viewer="passenger" />
+      <Timeline ride={ride} />
+      {canCancel ? (
+        <Button variant="danger" title={t('Cancel my seat')} onPress={async () => {
+          const ok = await confirm(t('Cancel this ride?'),
+            t("The shared ride will be cancelled. If it is still the booking day, your partner's request will reopen so they can find someone else."), t('Cancel ride'), true);
+          if (!ok) return;
+          await api.post(`/passenger/rides/${ride.id}/cancel`);
+          await reload();
+        }} />
+      ) : null}
+    </Screen>
+  );
+}

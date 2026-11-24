@@ -1,0 +1,25 @@
+# Splitt — files that must never be saved in Git or uploaded
+
+# Secrets: real keys and passwords live only on the server / in a password manager
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+
+# Private data: database, uploaded ID photos, backups
+backend/data/
+
+# Downloaded libraries (reinstall with: npm ci)
+node_modules/
+
+# Generated / local tool files
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.log
+.DS_Store
+Thumbs.db

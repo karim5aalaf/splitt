@@ -1,0 +1,345 @@
+-- Splitt database schema (SQLite dialect; portable to PostgreSQL).
+-- Money is stored as INTEGER piasters (EGP 1 = 100).
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id                  INTEGER PRIMARY KEY,
+  role                TEXT NOT NULL CHECK (role IN ('passenger','driver','admin')),
+  full_name           TEXT NOT NULL,
+  phone               TEXT NOT NULL UNIQUE,
+  email               TEXT UNIQUE,
+  password_hash       TEXT NOT NULL,
+  gender              TEXT NOT NULL CHECK (gender IN ('male','female')),
+  date_of_birth       TEXT NOT NULL,
+  national_id         TEXT NOT NULL UNIQUE,
+  verification_status TEXT NOT NULL DEFAULT 'pending'
+                      CHECK (verification_status IN ('pending','approved','rejected')),
+  verification_note   TEXT,
+  terms_version       TEXT NOT NULL,
+  terms_accepted_at   TEXT NOT NULL,
+  is_active           INTEGER NOT NULL DEFAULT 1,
+  created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS areas (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE,
+  governorate TEXT NOT NULL,
+  center_lat  REAL NOT NULL,
+  center_lng  REAL NOT NULL,
+  is_active   INTEGER NOT NULL DEFAULT 1
+);
+
+-- Undirected "these two areas may share a checkpoint" relation (stored with area_id < linked_area_id).
+CREATE TABLE IF NOT EXISTS area_links (
+  area_id        INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  linked_area_id INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  PRIMARY KEY (area_id, linked_area_id),
+  CHECK (area_id < linked_area_id)
+);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+  id          INTEGER PRIMARY KEY,
+  area_id     INTEGER NOT NULL REFERENCES areas(id),
+  name        TEXT NOT NULL,
+  landmark    TEXT,
+  lat         REAL NOT NULL,
+  lng         REAL NOT NULL,
+  is_active   INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (area_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS destinations (
+  id        INTEGER PRIMARY KEY,
+  name      TEXT NOT NULL UNIQUE,
+  address   TEXT,
+  lat       REAL NOT NULL,
+  lng       REAL NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS passenger_profiles (
+  user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  home_area_id INTEGER REFERENCES areas(id)
+);
+
+CREATE TABLE IF NOT EXISTS driver_profiles (
+  user_id               INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  license_number        TEXT NOT NULL UNIQUE,
+  license_expiry        TEXT NOT NULL,
+  vehicle_make          TEXT NOT NULL,
+  vehicle_model         TEXT NOT NULL,
+  vehicle_year          INTEGER NOT NULL,
+  vehicle_color         TEXT NOT NULL,
+  plate_number          TEXT NOT NULL UNIQUE,
+  front_passenger_seats INTEGER NOT NULL DEFAULT 1 CHECK (front_passenger_seats BETWEEN 0 AND 2),
+  rear_seats            INTEGER NOT NULL DEFAULT 3 CHECK (rear_seats BETWEEN 0 AND 4)
+);
+
+CREATE TABLE IF NOT EXISTS driver_service_areas (
+  driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  area_id   INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+  PRIMARY KEY (driver_id, area_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_documents (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type    TEXT NOT NULL CHECK (doc_type IN
+               ('national_id_front','national_id_back','driver_license','vehicle_license','selfie')),
+  file_name   TEXT NOT NULL,
+  mime_type   TEXT NOT NULL,
+  uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (user_id, doc_type)
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ride_requests (
+  id                     INTEGER PRIMARY KEY,
+  passenger_id           INTEGER NOT NULL REFERENCES users(id),
+  destination_id         INTEGER NOT NULL REFERENCES destinations(id),
+  area_id                INTEGER NOT NULL REFERENCES areas(id),
+  travel_date            TEXT NOT NULL,          -- YYYY-MM-DD (Cairo)
+  departure_time         TEXT NOT NULL,          -- HH:MM, 15-minute slot
+  pickup_lat             REAL,                   -- optional approximate location
+  pickup_lng             REAL,
+  proposed_checkpoint_id INTEGER REFERENCES checkpoints(id),
+  estimated_total_fare   INTEGER,
+  status                 TEXT NOT NULL DEFAULT 'open'
+                         CHECK (status IN ('open','matched','completed','cancelled','expired')),
+  shared_ride_id         INTEGER REFERENCES shared_rides(id),
+  status_reason          TEXT,
+  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_request_active_slot
+  ON ride_requests (passenger_id, travel_date, departure_time) WHERE status IN ('open','matched');
+CREATE INDEX IF NOT EXISTS ix_request_search
+  ON ride_requests (status, travel_date, destination_id, departure_time);
+
+CREATE TABLE IF NOT EXISTS match_requests (
+  id                     INTEGER PRIMARY KEY,
+  requester_request_id   INTEGER NOT NULL REFERENCES ride_requests(id),
+  target_request_id      INTEGER NOT NULL REFERENCES ride_requests(id),
+  proposed_checkpoint_id INTEGER NOT NULL REFERENCES checkpoints(id),
+  proposed_total_fare    INTEGER NOT NULL,
+  status                 TEXT NOT NULL DEFAULT 'pending'
+                         CHECK (status IN ('pending','accepted','rejected','cancelled','superseded','expired')),
+  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  responded_at           TEXT,
+  CHECK (requester_request_id <> target_request_id),
+  UNIQUE (requester_request_id, target_request_id)
+);
+
+CREATE TABLE IF NOT EXISTS shared_rides (
+  id                    INTEGER PRIMARY KEY,
+  match_request_id      INTEGER NOT NULL UNIQUE REFERENCES match_requests(id),
+  request_a_id          INTEGER NOT NULL REFERENCES ride_requests(id),
+  request_b_id          INTEGER NOT NULL REFERENCES ride_requests(id),
+  passenger_a_id        INTEGER NOT NULL REFERENCES users(id),
+  passenger_b_id        INTEGER NOT NULL REFERENCES users(id),
+  destination_id        INTEGER NOT NULL REFERENCES destinations(id),
+  checkpoint_id         INTEGER NOT NULL REFERENCES checkpoints(id),
+  travel_date           TEXT NOT NULL,
+  departure_time        TEXT NOT NULL,
+  departure_at          TEXT NOT NULL,          -- UTC ISO instant
+  checkpoint_arrival_at TEXT NOT NULL,          -- driver must be at checkpoint by this instant
+  distance_km           REAL NOT NULL,
+  est_duration_min      INTEGER NOT NULL,
+  total_fare            INTEGER NOT NULL CHECK (total_fare > 500 AND total_fare % 2 = 0),
+  passenger_share       INTEGER NOT NULL CHECK (passenger_share * 2 = total_fare),
+  platform_fee          INTEGER NOT NULL CHECK (platform_fee = 500),
+  driver_net            INTEGER NOT NULL CHECK (driver_net = total_fare - 500),
+  required_front_seats  INTEGER NOT NULL,
+  required_rear_seats   INTEGER NOT NULL,
+  status                TEXT NOT NULL DEFAULT 'awaiting_driver'
+                        CHECK (status IN ('awaiting_driver','driver_assigned','driver_arrived',
+                                          'in_progress','completed','cancelled','expired')),
+  driver_id             INTEGER REFERENCES users(id),
+  driver_assigned_at    TEXT,
+  arrived_at            TEXT,
+  started_at            TEXT,
+  completed_at          TEXT,
+  cancelled_at          TEXT,
+  cancelled_by          INTEGER REFERENCES users(id),
+  status_reason         TEXT,
+  created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (passenger_a_id <> passenger_b_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ride_status ON shared_rides (status, travel_date);
+CREATE INDEX IF NOT EXISTS ix_ride_driver ON shared_rides (driver_id, status);
+
+-- Exactly two seats per ride: (ride, passenger) is unique and the seat column is constrained.
+CREATE TABLE IF NOT EXISTS ride_seats (
+  ride_id        INTEGER NOT NULL REFERENCES shared_rides(id) ON DELETE CASCADE,
+  passenger_id   INTEGER NOT NULL REFERENCES users(id),
+  seat           TEXT NOT NULL CHECK (seat IN ('front','rear')),
+  fare_share     INTEGER NOT NULL,
+  payment_status TEXT NOT NULL DEFAULT 'due' CHECK (payment_status IN ('due','paid','void')),
+  PRIMARY KEY (ride_id, passenger_id)
+);
+
+CREATE TABLE IF NOT EXISTS driver_ride_rejections (
+  ride_id    INTEGER NOT NULL REFERENCES shared_rides(id) ON DELETE CASCADE,
+  driver_id  INTEGER NOT NULL REFERENCES users(id),
+  reason     TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (ride_id, driver_id)
+);
+
+-- Platform revenue ledger: one fixed EGP 5 entry per COMPLETED ride.
+CREATE TABLE IF NOT EXISTS platform_fees (
+  id         INTEGER PRIMARY KEY,
+  ride_id    INTEGER NOT NULL UNIQUE REFERENCES shared_rides(id),
+  driver_id  INTEGER NOT NULL REFERENCES users(id),
+  amount     INTEGER NOT NULL CHECK (amount = 500),
+  status     TEXT NOT NULL DEFAULT 'due' CHECK (status IN ('due','settled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  settled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ride_events (
+  id         INTEGER PRIMARY KEY,
+  ride_id    INTEGER NOT NULL REFERENCES shared_rides(id) ON DELETE CASCADE,
+  actor_id   INTEGER REFERENCES users(id),
+  event      TEXT NOT NULL,
+  detail     TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  data       TEXT,
+  read_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS ix_notifications_user ON notifications (user_id, read_at, id);
+
+CREATE TABLE IF NOT EXISTS push_tokens (
+  token   TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- One-time SMS codes (sign-up, password reset, admin sign-in). Only a keyed hash of the code is stored.
+CREATE TABLE IF NOT EXISTS phone_codes (
+  id          INTEGER PRIMARY KEY,
+  phone       TEXT NOT NULL,
+  purpose     TEXT NOT NULL CHECK (purpose IN ('register','reset','login')),
+  code_hash   TEXT NOT NULL,
+  ip          TEXT,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  expires_at  TEXT NOT NULL,
+  consumed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_phone_codes_phone ON phone_codes (phone, purpose, created_at);
+
+-- ---------- Phase 2 ----------
+-- Columns added to existing tables live in db/index.js (MIGRATIONS) so old databases upgrade in place.
+
+-- Weekly repeating bookings. A real ride_request is posted automatically on the day before each trip.
+CREATE TABLE IF NOT EXISTS recurring_bookings (
+  id                 INTEGER PRIMARY KEY,
+  passenger_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  destination_id     INTEGER NOT NULL REFERENCES destinations(id),
+  area_id            INTEGER NOT NULL REFERENCES areas(id),
+  departure_time     TEXT NOT NULL,
+  flex_minutes       INTEGER NOT NULL DEFAULT 0,
+  women_only         INTEGER NOT NULL DEFAULT 0,
+  weekdays           TEXT NOT NULL,             -- comma list, 0 = Sunday … 6 = Saturday
+  is_active          INTEGER NOT NULL DEFAULT 1,
+  last_generated_for TEXT,                      -- travel date of the last request posted
+  created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- One "a compatible passenger just booked" notification per pair of requests.
+CREATE TABLE IF NOT EXISTS match_suggestions (
+  request_id           INTEGER NOT NULL REFERENCES ride_requests(id) ON DELETE CASCADE,
+  suggested_request_id INTEGER NOT NULL REFERENCES ride_requests(id) ON DELETE CASCADE,
+  created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (request_id, suggested_request_id)
+);
+
+-- Wallet ledger (signed piasters). Balance = SUM(amount). Holds are negative entries released on cancel.
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  ride_id    INTEGER REFERENCES shared_rides(id),
+  kind       TEXT NOT NULL CHECK (kind IN ('topup','hold','release','capture','no_show_charge',
+                                           'ride_earning','platform_fee','payout','adjustment')),
+  amount     INTEGER NOT NULL,
+  reference  TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS ix_wallet_user ON wallet_transactions (user_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_wallet_hold ON wallet_transactions (user_id, ride_id, kind)
+  WHERE kind IN ('hold','release','capture','no_show_charge');
+
+CREATE TABLE IF NOT EXISTS payment_intents (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  amount       INTEGER NOT NULL CHECK (amount > 0),
+  provider     TEXT NOT NULL,
+  provider_ref TEXT,
+  checkout_url TEXT,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','succeeded','failed')),
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ratings (
+  id         INTEGER PRIMARY KEY,
+  ride_id    INTEGER NOT NULL REFERENCES shared_rides(id),
+  rater_id   INTEGER NOT NULL REFERENCES users(id),
+  ratee_id   INTEGER NOT NULL REFERENCES users(id),
+  stars      INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  comment    TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (ride_id, rater_id, ratee_id),
+  CHECK (rater_id <> ratee_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ratings_ratee ON ratings (ratee_id);
+
+-- Public, revocable "follow my trip" links.
+CREATE TABLE IF NOT EXISTS trip_shares (
+  token        TEXT PRIMARY KEY,
+  ride_id      INTEGER NOT NULL REFERENCES shared_rides(id) ON DELETE CASCADE,
+  passenger_id INTEGER NOT NULL REFERENCES users(id),
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  revoked_at   TEXT,
+  UNIQUE (ride_id, passenger_id)
+);
+
+-- Evidence of every legal document a user accepted (version, time, IP, device).
+CREATE TABLE IF NOT EXISTS legal_acceptances (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document    TEXT NOT NULL,
+  version     TEXT NOT NULL,
+  accepted_at TEXT NOT NULL,
+  ip          TEXT,
+  user_agent  TEXT,
+  UNIQUE (user_id, document, version)
+);
+
+CREATE TABLE IF NOT EXISTS sos_alerts (
+  id          INTEGER PRIMARY KEY,
+  ride_id     INTEGER NOT NULL REFERENCES shared_rides(id),
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  lat         REAL,
+  lng         REAL,
+  note        TEXT,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  resolved_at TEXT,
+  resolved_by INTEGER REFERENCES users(id)
+);

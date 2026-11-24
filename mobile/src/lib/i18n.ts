@@ -1,0 +1,54 @@
+import { I18nManager, Platform } from 'react-native';
+import { AR } from './ar';
+
+/**
+ * Lightweight i18n. English text is the key; Arabic lives in ./ar.ts. When the language changes,
+ * the root layout remounts (key={lang}), so plain t() calls everywhere pick up the new language.
+ */
+export type Lang = 'en' | 'ar';
+
+let current: Lang = 'en';
+
+export const getLang = () => current;
+export const isRTL = () => current === 'ar';
+export const locale = () => (current === 'ar' ? 'ar-EG' : 'en-GB');
+
+export function t(text: string, params?: Record<string, string | number>): string {
+  let out = current === 'ar' ? AR[text] ?? text : text;
+  if (params) for (const [k, v] of Object.entries(params)) out = out.split(`{${k}}`).join(String(v));
+  return out;
+}
+
+/** Translation for an API error code, if we have one. */
+export const errorText = (code: string): string | null => (current === 'ar' ? AR[`error.${code}`] ?? null : null);
+
+/** List separator: ", " in English, "، " in Arabic. */
+export const listSep = () => (current === 'ar' ? '، ' : ', ');
+
+/** Keeps codes like "2026-11-v2" or plate numbers in left-to-right order inside Arabic text. */
+export const ltr = (s: string) => `⁦${s}⁩`;
+
+/** "A → B" reads right-to-left in Arabic. */
+export const arrow = () => (current === 'ar' ? '←' : '→');
+
+/**
+ * Applies a language. Returns true when a native app must restart to flip the layout direction
+ * (React Native only applies I18nManager.forceRTL after a reload; the web flips immediately).
+ */
+export function applyLanguage(lang: Lang): boolean {
+  current = lang;
+  const rtl = lang === 'ar';
+  if (Platform.OS === 'web') {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+      document.documentElement.lang = lang;
+    }
+    return false;
+  }
+  if (I18nManager.isRTL !== rtl) {
+    I18nManager.allowRTL(rtl);
+    I18nManager.forceRTL(rtl);
+    return true;
+  }
+  return false;
+}

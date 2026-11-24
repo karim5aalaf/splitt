@@ -1,0 +1,84 @@
+import React, { useState } from 'react';
+import { Text, View } from 'react-native';
+import { Badge, Button, Card, Chips, colors, confirm, Empty, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../components/ui';
+import { api, errorMessage, openDocument } from '../../lib/api';
+import { DOC_LABELS, egp, genderLabel, reputationText } from '../../lib/format';
+import { t, listSep } from '../../lib/i18n';
+import { useLoader } from '../../lib/session';
+import type { Profile } from '../../lib/types';
+
+type Filter = 'pending' | 'approved' | 'rejected';
+
+function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
+  const [note, setNote] = useState('');
+  const decide = async (status: 'approved' | 'rejected') => {
+    if (status === 'rejected' && !note.trim()) return notifyUser(t('Reason required'), t('Tell the user why so they can fix it.'));
+    await api.post(`/admin/users/${u.id}/verification`, { status, note: note.trim() || undefined });
+    onChanged();
+  };
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{u.fullName}</Text>
+        <Badge label={u.role === 'driver' ? t('Driver') : t('Passenger')} tone="info" />
+      </Row>
+      {u.reputation ? <Muted>{reputationText(u.reputation)}</Muted> : null}
+      <InfoRow label={t('Phone')} value={u.phone} />
+      <InfoRow label={t('National ID')} value={u.nationalId ?? u.nationalIdMasked} />
+      <InfoRow label={t('Gender / DOB')} value={`${genderLabel(u.gender)} · ${u.dateOfBirth}`} />
+      {u.homeArea ? <InfoRow label={t('Home area')} value={u.homeArea.name} /> : null}
+      {u.driver ? (
+        <>
+          <InfoRow label={t('License')} value={t('{n} (exp. {d})', { n: u.driver.licenseNumber, d: u.driver.licenseExpiry })} />
+          <InfoRow label={t('Vehicle')} value={`${u.driver.vehicle.color} ${u.driver.vehicle.make} ${u.driver.vehicle.model} ${u.driver.vehicle.year} · ${u.driver.vehicle.plateNumber}`} />
+          <InfoRow label={t('Seats')} value={t('{f} front · {r} rear', { f: u.driver.vehicle.frontPassengerSeats, r: u.driver.vehicle.rearSeats })} />
+          <InfoRow label={t('Service areas')} value={u.driver.serviceAreas.map((a) => a.name).join(listSep())} />
+        </>
+      ) : null}
+      <View style={{ marginTop: 8 }}>
+        {u.documents.length === 0 ? <Muted>{t('No documents uploaded yet.')}</Muted> : null}
+        {u.documents.map((d) => (
+          <Row key={d.type} style={{ justifyContent: 'space-between' }}>
+            <Muted>{t(DOC_LABELS[d.type] ?? d.type)}</Muted>
+            <Button small variant="ghost" title={t('View')} onPress={async () => {
+              try {
+                if (!(await openDocument(u.id, d.type))) notifyUser(t('Open on web'), t('Document preview is available in the web admin.'));
+              } catch (e) { notifyUser(t('Could not open'), errorMessage(e)); }
+            }} />
+          </Row>
+        ))}
+        {u.missingDocuments.length ? <Muted style={{ color: colors.warn }}>{t('Missing: {docs}', { docs: u.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep()) })}</Muted> : null}
+      </View>
+      {u.walletBalance < 0 ? (
+        <Row style={{ justifyContent: 'space-between', marginTop: 8 }}>
+          <Muted style={{ color: colors.danger, flex: 1 }}>{t('Owes {amount} (e.g. no-show charge)', { amount: egp(-u.walletBalance) })}</Muted>
+          <Button small variant="secondary" title={t('Cash received')} onPress={async () => {
+            if (!(await confirm(t('Cash received'), t('Confirm that {name} paid {amount} in cash to Splitt.', { name: u.fullName, amount: egp(-u.walletBalance) })))) return;
+            try { await api.post(`/admin/users/${u.id}/settle-debt`); onChanged(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
+          }} />
+        </Row>
+      ) : null}
+      {u.verificationNote ? <Muted>{t('Note: {n}', { n: u.verificationNote })}</Muted> : null}
+      <Field label={t('Note to user (required to reject)')} value={note} onChangeText={setNote} />
+      <Row>
+        {u.verificationStatus !== 'rejected' ? <Button style={{ flex: 1 }} small variant="danger" title={t('Reject')} onPress={() => decide('rejected')} /> : null}
+        {u.verificationStatus !== 'approved' ? <Button style={{ flex: 1 }} small title={t('Approve')} onPress={() => decide('approved')} /> : null}
+      </Row>
+    </Card>
+  );
+}
+
+export default function AdminPeople() {
+  const [filter, setFilter] = useState<Filter>('pending');
+  const { data, error, loading, reload } = useLoader(() => api.get<Profile[]>('/admin/users', { status: filter }), [filter]);
+  const label = { pending: t('Pending'), approved: t('Approved'), rejected: t('Rejected') };
+  return (
+    <Screen refreshing={loading} onRefresh={reload}>
+      <Chips value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected'] as const).map((v) => ({ value: v, label: label[v] }))} />
+      {error ? <ErrorState message={error} onRetry={reload} /> : null}
+      {!data && loading ? <Loading /> : null}
+      {data && data.length === 0 ? <Empty title={t('No accounts here')} /> : null}
+      {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
+    </Screen>
+  );
+}

@@ -1,0 +1,248 @@
+import { z } from 'zod';
+import { config } from '../config.js';
+import { all, one, run, tx } from '../db/index.js';
+import { PLATFORM_FEE_PIASTERS, toEgp } from '../domain/fare.js';
+import { vehicleFits } from '../domain/seating.js';
+import { addMinutes, now } from '../lib/clock.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { notify } from './notificationService.js';
+import { eligibleDriverIds, getRideOr404, logEvent } from './rideService.js';
+import { runExpiry } from './expiryService.js';
+import { rideView } from './views.js';
+import { balanceOf, settleRide } from './walletService.js';
+import * as noShow from './noShowService.js';
+
+const ts = () => now().toISOString();
+const ACTIVE = ['driver_assigned', 'driver_arrived', 'in_progress'];
+
+export function assertApprovedDriver(user) {
+  if (user.role !== 'driver') throw forbidden('DRIVERS_ONLY', 'Only drivers can do this.');
+  if (user.verification_status !== 'approved') {
+    throw forbidden('NOT_VERIFIED', 'Your driver account is still under review. You will see rides once it is approved.');
+  }
+}
+
+/** Time a driver is busy with a ride: from checkpoint arrival to estimated drop-off + 30 min buffer. */
+function busyWindow(ride) {
+  const start = new Date(ride.checkpoint_arrival_at).getTime();
+  const end = addMinutes(new Date(ride.departure_at), ride.est_duration_min + 30).getTime();
+  return [start, end];
+}
+
+function conflictingRide(driverId, ride) {
+  const [s, e] = busyWindow(ride);
+  return all(`SELECT * FROM shared_rides WHERE driver_id = ? AND id <> ? AND status IN (${ACTIVE.map(() => '?').join(',')})`,
+    driverId, ride.id, ...ACTIVE).find((r) => {
+    const [rs, re] = busyWindow(r);
+    return rs < e && s < re;
+  });
+}
+
+const acceptDeadline = (ride) => addMinutes(new Date(ride.departure_at), -config.driverAcceptCutoffMinutes);
+
+/** Stage 7: confirmed passenger pairs this driver can take. */
+export function listAvailable(user) {
+  assertApprovedDriver(user);
+  runExpiry();
+  const vehicle = one('SELECT * FROM driver_profiles WHERE user_id = ?', user.id);
+  return all(
+    `SELECT r.* FROM shared_rides r
+       JOIN checkpoints c ON c.id = r.checkpoint_id
+       JOIN driver_service_areas s ON s.area_id = c.area_id AND s.driver_id = ?
+     WHERE r.status = 'awaiting_driver' AND r.driver_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM driver_ride_rejections x WHERE x.ride_id = r.id AND x.driver_id = ?)
+     ORDER BY r.departure_at, r.id`,
+    user.id, user.id,
+  )
+    .filter((r) => acceptDeadline(r) > now())
+    .filter((r) => vehicleFits(vehicle, r.required_front_seats, r.required_rear_seats))
+    .map((r) => ({ ...rideView(r, user), acceptBy: acceptDeadline(r).toISOString(), timeConflict: !!conflictingRide(user.id, r) }));
+}
+
+function getDriverVisibleRide(user, id) {
+  const ride = getRideOr404(id);
+  if (ride.driver_id === user.id) return ride;
+  if (ride.status === 'awaiting_driver' && eligibleDriverIds(ride).includes(user.id)) return ride;
+  throw forbidden('NOT_AVAILABLE', 'This ride is not available to you.');
+}
+
+export function getRide(user, id) {
+  assertApprovedDriver(user);
+  const ride = getDriverVisibleRide(user, id);
+  return { ...rideView(ride, user), acceptBy: acceptDeadline(ride).toISOString() };
+}
+
+const cairoClock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' });
+
+/** Stage 8: driver accepts. Conditional update makes the first driver win; others get a conflict. */
+export function acceptRide(user, id) {
+  assertApprovedDriver(user);
+  tx(() => {
+    const ride = getRideOr404(id);
+    if (ride.status !== 'awaiting_driver' || ride.driver_id) throw conflict('RIDE_TAKEN', 'This ride is no longer available.');
+    if (!eligibleDriverIds(ride).includes(user.id)) {
+      throw forbidden('NOT_ELIGIBLE', 'This ride is outside your service areas or your vehicle does not fit the seating arrangement.');
+    }
+    if (one('SELECT 1 FROM driver_ride_rejections WHERE ride_id = ? AND driver_id = ?', ride.id, user.id)) {
+      throw conflict('ALREADY_DECLINED', 'You already declined this ride.');
+    }
+    if (acceptDeadline(ride) <= now()) throw conflict('TOO_LATE', 'It is too late to accept this ride.');
+    const clash = conflictingRide(user.id, ride);
+    if (clash) throw conflict('DRIVER_BUSY', `This ride overlaps with your ride at ${clash.departure_time} on ${clash.travel_date}.`);
+
+    const ch = run(
+      `UPDATE shared_rides SET status = 'driver_assigned', driver_id = ?, driver_assigned_at = ?
+       WHERE id = ? AND status = 'awaiting_driver' AND driver_id IS NULL`, user.id, ts(), ride.id);
+    if (ch.changes !== 1) throw conflict('RIDE_TAKEN', 'This ride is no longer available.');
+    logEvent(ride.id, user.id, 'driver_accepted');
+
+    const d = one('SELECT u.full_name, p.* FROM users u JOIN driver_profiles p ON p.user_id = u.id WHERE u.id = ?', user.id);
+    const cp = one('SELECT name FROM checkpoints WHERE id = ?', ride.checkpoint_id);
+    for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) {
+      notify(pid, 'ride_confirmed', {
+        driver: d.full_name, car: `${d.vehicle_color} ${d.vehicle_make} ${d.vehicle_model}`, plate: d.plate_number,
+        checkpoint: cp.name, date: ride.travel_date, time: ride.departure_time,
+      }, { rideId: ride.id });
+    }
+    notify(user.id, 'ride_assigned', { checkpoint: cp.name, arriveBy: cairoClock(ride.checkpoint_arrival_at), date: ride.travel_date }, { rideId: ride.id });
+  });
+  return getRide(user, id);
+}
+
+const reasonSchema = z.object({ reason: z.string().trim().max(200).optional() });
+
+/** Driver declines: hidden from this driver, still open to others; passengers are told we keep searching. */
+export function rejectRide(user, id, raw = {}) {
+  assertApprovedDriver(user);
+  const { reason } = reasonSchema.parse(raw ?? {});
+  tx(() => {
+    const ride = getRideOr404(id);
+    if (ride.status !== 'awaiting_driver') throw conflict('RIDE_TAKEN', 'This ride is no longer awaiting a driver.');
+    if (!eligibleDriverIds(ride).includes(user.id)) throw forbidden('NOT_AVAILABLE', 'This ride is not available to you.');
+    const ins = run('INSERT OR IGNORE INTO driver_ride_rejections (ride_id, driver_id, reason, created_at) VALUES (?, ?, ?, ?)',
+      ride.id, user.id, reason ?? null, ts());
+    if (ins.changes === 0) return;
+    logEvent(ride.id, user.id, 'driver_declined', reason ?? null);
+    for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) notify(pid, 'driver_rejected', { withdrew: false }, { rideId: ride.id });
+  });
+  return { ok: true };
+}
+
+/** D21: driver withdraws after accepting (before arriving). The ride goes back to other drivers. */
+export function withdrawRide(user, id, raw = {}) {
+  assertApprovedDriver(user);
+  const { reason } = reasonSchema.parse(raw ?? {});
+  tx(() => {
+    const ride = getRideOr404(id);
+    if (ride.driver_id !== user.id) throw forbidden('NOT_YOUR_RIDE', 'This ride is not assigned to you.');
+    if (ride.status !== 'driver_assigned') throw conflict('CANNOT_WITHDRAW', 'You can only withdraw before arriving at the checkpoint.');
+    run("UPDATE shared_rides SET status = 'awaiting_driver', driver_id = NULL, driver_assigned_at = NULL WHERE id = ?", ride.id);
+    run('INSERT OR IGNORE INTO driver_ride_rejections (ride_id, driver_id, reason, created_at) VALUES (?, ?, ?, ?)',
+      ride.id, user.id, reason ?? 'withdrew', ts());
+    logEvent(ride.id, user.id, 'driver_withdrew', reason ?? null);
+    for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) notify(pid, 'driver_rejected', { withdrew: true }, { rideId: ride.id });
+  });
+  runExpiry(); // if it is already past the acceptance deadline the ride expires immediately
+  return getRideOr404(id).driver_id === user.id ? getRide(user, id) : { ok: true };
+}
+
+function getOwnActiveRide(user, id) {
+  const ride = getRideOr404(id);
+  if (ride.driver_id !== user.id) throw forbidden('NOT_YOUR_RIDE', 'This ride is not assigned to you.');
+  return ride;
+}
+
+/** At the checkpoint: confirm a passenger as boarded or no-show (rules in noShowService). */
+export function markPassenger(user, rideId, passengerId, outcome) {
+  assertApprovedDriver(user);
+  noShow.markPassenger(user, rideId, passengerId, outcome);
+  return getRide(user, rideId);
+}
+
+/** Cancel because passengers didn't come (both absent, or the present one declined / didn't answer in time). */
+export function cancelForNoShow(user, rideId) {
+  assertApprovedDriver(user);
+  noShow.driverCancelNoShow(user, rideId);
+  return getRide(user, rideId);
+}
+
+const TRANSITIONS = {
+  arrive: { from: ['driver_assigned'], to: 'driver_arrived', column: 'arrived_at' },
+  start: { from: ['driver_arrived'], to: 'in_progress', column: 'started_at' },
+  complete: { from: ['in_progress'], to: 'completed', column: 'completed_at' },
+};
+
+/** Stages 10 + 11: ride execution and financial settlement. */
+export function tripAction(user, id, action) {
+  assertApprovedDriver(user);
+  const t = TRANSITIONS[action];
+  if (!t) throw badRequest('INVALID_ACTION', 'Unknown trip action.');
+  tx(() => {
+    const ride = getOwnActiveRide(user, id);
+    if (!t.from.includes(ride.status)) throw conflict('INVALID_STATE', `Cannot ${action} a ride that is ${ride.status.replaceAll('_', ' ')}.`);
+    const seats = all('SELECT * FROM ride_seats WHERE ride_id = ?', ride.id);
+    if (action === 'arrive' && !config.relaxTripTimeGates) {
+      const opensAt = addMinutes(new Date(ride.departure_at), -config.tripActionWindowMinutes);
+      if (now() < opensAt) throw conflict('TOO_EARLY', 'You can mark arrival on the day of the trip, close to departure time.');
+    }
+    if (action === 'start') {
+      if (seats.some((s) => s.board_status === 'pending')) throw conflict('PASSENGERS_UNCONFIRMED', 'Confirm each passenger as boarded or no-show first.');
+      if (!seats.some((s) => s.board_status === 'boarded')) throw conflict('NO_PASSENGERS', 'No passenger boarded. Cancel the ride as a no-show instead.');
+      if (seats.some((s) => s.board_status === 'no_show') && ride.solo_status !== 'accepted') {
+        throw conflict('SOLO_DECISION_PENDING', 'The passenger must first agree in the app to pay the full fare, or the trip is cancelled.');
+      }
+    }
+    run(`UPDATE shared_rides SET status = ?, ${t.column} = ? WHERE id = ?`, t.to, ts(), ride.id);
+    logEvent(ride.id, user.id, `trip_${action}`);
+    const cp = one('SELECT name FROM checkpoints WHERE id = ?', ride.checkpoint_id).name;
+
+    if (action === 'complete') {
+      // Each passenger pays exactly 50% (cash or wallet); the platform takes its fixed EGP 5 from the driver.
+      run("UPDATE ride_seats SET payment_status = 'paid' WHERE ride_id = ?", ride.id);
+      const { feeFromWallet } = settleRide({ ...ride, driver_id: user.id }, seats);
+      run('INSERT INTO platform_fees (ride_id, driver_id, amount, status, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?)',
+        ride.id, user.id, PLATFORM_FEE_PIASTERS, feeFromWallet ? 'settled' : 'due', ts(), feeFromWallet ? ts() : null);
+      run(`UPDATE ride_requests SET status = 'completed', updated_at = ? WHERE id IN (?, ?)`, ts(), ride.request_a_id, ride.request_b_id);
+      notify(user.id, 'ride_status_changed',
+        { status: 'driver_completed', fare: toEgp(ride.total_fare), fee: toEgp(ride.platform_fee), net: toEgp(ride.driver_net) },
+        { rideId: ride.id, status: t.to });
+    }
+    for (const s of seats) {
+      if (s.board_status === 'no_show') continue;
+      notify(s.passenger_id, 'ride_status_changed', { status: t.to, checkpoint: cp, share: toEgp(s.fare_share) }, { rideId: ride.id, status: t.to });
+    }
+  });
+  return getRide(user, id);
+}
+
+export function myRides(user) {
+  assertApprovedDriver(user);
+  return all('SELECT * FROM shared_rides WHERE driver_id = ? ORDER BY departure_at DESC, id DESC', user.id).map((r) => rideView(r, user));
+}
+
+export function earnings(user) {
+  if (user.role !== 'driver') throw forbidden('DRIVERS_ONLY', 'Only drivers can do this.');
+  const t = one(
+    `SELECT COUNT(*) AS rides, COALESCE(SUM(r.total_fare),0) AS gross, COALESCE(SUM(f.amount),0) AS fees,
+            COALESCE(SUM(CASE WHEN f.status = 'due' THEN f.amount ELSE 0 END),0) AS fees_due
+     FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? AND r.status = 'completed'`,
+    user.id);
+  const recent = all(
+    `SELECT r.id, r.travel_date, r.departure_time, r.total_fare, r.driver_net, f.amount AS fee, f.status AS fee_status
+     FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? ORDER BY r.completed_at DESC LIMIT 50`,
+    user.id);
+  return {
+    currency: 'EGP',
+    completedRides: t.rides,
+    grossFares: toEgp(t.gross),
+    platformFees: toEgp(t.fees),
+    netEarnings: toEgp(t.gross - t.fees),
+    feesDue: toEgp(t.fees_due),
+    feePerRide: toEgp(PLATFORM_FEE_PIASTERS),
+    walletBalance: toEgp(balanceOf(user.id)),
+    rides: recent.map((r) => ({
+      rideId: r.id, travelDate: r.travel_date, departureTime: r.departure_time,
+      total: toEgp(r.total_fare), fee: toEgp(r.fee), net: toEgp(r.driver_net), feeStatus: r.fee_status,
+    })),
+  };
+}

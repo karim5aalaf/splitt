@@ -1,0 +1,177 @@
+// Shapes returned by the Splitt API. Money values are EGP numbers computed by the server.
+
+export type Role = 'passenger' | 'driver' | 'admin';
+export type Gender = 'male' | 'female';
+
+export interface Fare {
+  currency: 'EGP';
+  total: number;
+  perPassenger: number;
+  passengerServiceFee: number;
+  platformFee: number;
+  driverNet: number;
+}
+
+export interface Area { id: number; name: string; governorate?: string; lat?: number; lng?: number }
+export interface Destination { id: number; name: string; address?: string | null; lat: number; lng: number }
+export interface CheckpointRef {
+  id: number; name: string; landmark?: string | null; lat?: number; lng?: number; area?: { id: number; name: string }; photoUrl?: string | null;
+}
+export interface Reputation { rating: number | null; ratingCount: number; completedRides: number; reliability: number | null }
+export type PaymentMethod = 'cash' | 'wallet';
+export type LegalDocId = 'terms' | 'privacy' | 'driver';
+export interface LegalDocument { doc: LegalDocId; version: string; language: string; title: string; sections: { title: string; body: string }[] }
+
+export interface Recurring {
+  id: number; destination: { id: number; name: string }; area: { id: number; name: string }; departureTime: string;
+  flexMinutes: number; womenOnly: boolean; weekdays: number[]; isActive: boolean; lastPostedFor: string | null;
+}
+
+export interface Wallet {
+  currency: 'EGP'; balance: number; paymentMethod: PaymentMethod; provider: string; sandbox: boolean;
+  transactions: { id: number; kind: string; label: string; amount: number; rideId: number | null; createdAt: string }[];
+}
+
+export interface SharedTrip {
+  sharedBy: string; status: RideStatus; travelDate: string; departureTime: string;
+  checkpoint: { name: string; landmark: string | null; area: string; lat: number; lng: number };
+  destination: { name: string; lat: number; lng: number };
+  driver: { firstName: string; vehicle: string; plateNumber: string } | null;
+  timeline: { event: string; at: string }[]; updatedAt: string;
+}
+
+export interface Meta {
+  timezone: string;
+  today: string;
+  bookableDates: string[];
+  departureSlots: string[];
+  slotMinutes: number;
+  platformFeePerRide: number;
+  checkpointArrivalLeadMinutes: number;
+  passengerArrivalLeadMinutes: number;
+  driverAcceptCutoffMinutes: number;
+  areas: Area[];
+  destinations: Destination[];
+  checkpoints: { id: number; name: string; landmark: string | null; areaId: number; lat?: number; lng?: number }[];
+  /** Map service on the server: 'google' (key set), 'osm' (free OpenStreetMap) or 'offline'. */
+  maps?: { provider: 'google' | 'osm' | 'offline'; staticImages: boolean };
+}
+
+export interface Profile {
+  id: number;
+  role: Role;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  gender: Gender;
+  dateOfBirth: string;
+  nationalIdMasked: string;
+  nationalId?: string;
+  verificationStatus: 'pending' | 'approved' | 'rejected';
+  verificationNote?: string | null;
+  documents: { type: string; uploadedAt: string }[];
+  missingDocuments: string[];
+  homeArea?: Area | null;
+  language: 'en' | 'ar';
+  paymentMethod: PaymentMethod;
+  walletBalance: number;
+  reputation: Reputation | null;
+  pendingLegal: { doc: LegalDocId; version: string; title: { en: string; ar: string } }[];
+  acceptedLegal: { doc: LegalDocId; version: string; acceptedAt: string }[];
+  driver?: {
+    licenseNumber: string;
+    licenseExpiry: string;
+    vehicle: Vehicle;
+    serviceAreas: Area[];
+  };
+  isActive?: boolean;
+}
+
+export interface Vehicle {
+  make: string; model: string; year: number; color: string; plateNumber: string;
+  frontPassengerSeats: number; rearSeats: number;
+}
+
+export interface PassengerSummary { displayName: string; gender: Gender; verified: boolean; reputation?: Reputation }
+
+export interface PublicRequest {
+  id: number;
+  passenger: PassengerSummary;
+  destination: Destination;
+  travelDate: string;
+  departureTime: string;
+  flexMinutes: number;
+  womenOnly: boolean;
+  area: Area;
+  proposedCheckpoint: CheckpointRef | null;
+  estimatedFare: Fare | null;
+  createdAt: string;
+}
+
+export interface FeedItem extends PublicRequest {
+  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; minutesFromMyTime: number };
+  myJoinRequest: { id: number; status: string } | null;
+}
+
+export interface OwnRequest extends PublicRequest {
+  status: 'open' | 'matched' | 'completed' | 'cancelled' | 'expired';
+  statusReason: string | null;
+  recurringId: number | null;
+  pendingIncoming: number;
+  pendingOutgoing: number;
+  sharedRide: { id: number; status: RideStatus; hasDriver: boolean } | null;
+}
+
+export interface JoinRequest {
+  id: number;
+  direction: 'incoming' | 'outgoing';
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'superseded' | 'expired';
+  myRequestId: number;
+  otherPassenger: PassengerSummary;
+  otherArea: Area;
+  destination: Destination;
+  travelDate: string;
+  departureTime: string;
+  proposedCheckpoint: CheckpointRef;
+  fare: Fare;
+  createdAt: string;
+}
+
+export type RideStatus = 'awaiting_driver' | 'driver_assigned' | 'driver_arrived' | 'in_progress' | 'completed' | 'cancelled' | 'expired';
+
+export interface Ride {
+  id: number;
+  status: RideStatus;
+  statusReason: string | null;
+  passengerCount: number;
+  destination: Destination;
+  checkpoint: CheckpointRef;
+  travelDate: string;
+  departureTime: string;
+  departureAt: string;
+  checkpointArrivalAt: string;
+  passengerArriveBy: string;
+  distanceKm: number;
+  estDurationMin: number;
+  fare: Fare;
+  requiredSeats: { front: number; rear: number };
+  womenOnly: boolean;
+  soloStatus: 'pending' | 'accepted' | 'declined' | null;
+  soloDeadline: string | null;
+  seating: {
+    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; paymentStatus: string;
+    paymentMethod: PaymentMethod; boardStatus: 'pending' | 'boarded' | 'no_show'; noShowFee: number; reputation: Reputation; phone?: string; isMe: boolean;
+  }[];
+  driver: { id: number; name: string; phone?: string; vehicle: Vehicle; reputation: Reputation } | null;
+  timeline: { event: string; detail: string | null; at: string }[];
+  myRatings: { rateeId: number; stars: number }[];
+  mySeat?: { seat: 'front' | 'rear'; fareShare: number; paymentMethod: PaymentMethod; boardStatus: string };
+  acceptBy?: string;
+  timeConflict?: boolean;
+}
+
+export interface NotificationItem {
+  id: number; type: string; title: string; body: string;
+  data: { rideId?: number; requestId?: number; matchRequestId?: number };
+  read: boolean; createdAt: string;
+}

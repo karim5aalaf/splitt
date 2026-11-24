@@ -1,0 +1,270 @@
+import { z } from 'zod';
+import { all, one, run, tx } from '../db/index.js';
+import { PLATFORM_FEE_PIASTERS, toEgp } from '../domain/fare.js';
+import { now } from '../lib/clock.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { getTariff, loadGeo, nearestArea, setTariff } from './geoService.js';
+import { mapsEnabled, nearbyMeetingPlaces, placeDetails } from './googleMaps.js';
+import { notify } from './notificationService.js';
+import { upsertDestination } from './placesService.js';
+import { saveGooglePlaceAsCheckpoint } from './routePlanner.js';
+import { profileView } from './authService.js';
+import { rideView } from './views.js';
+
+const lat = z.coerce.number().min(-90).max(90);
+const lng = z.coerce.number().min(-180).max(180);
+const bool = z.coerce.boolean();
+
+function uniqueGuard(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (String(e.message).includes('UNIQUE')) throw conflict('DUPLICATE', 'An item with this name already exists.');
+    throw e;
+  }
+}
+
+// ---------- Areas & links ----------
+const areaSchema = z.object({ name: z.string().trim().min(2), governorate: z.string().trim().min(2), centerLat: lat, centerLng: lng, isActive: bool.optional() });
+
+export function listAreas() {
+  const areas = all('SELECT * FROM areas ORDER BY name');
+  const links = all('SELECT * FROM area_links');
+  return areas.map((a) => ({
+    id: a.id, name: a.name, governorate: a.governorate, centerLat: a.center_lat, centerLng: a.center_lng, isActive: !!a.is_active,
+    linkedAreaIds: links.filter((l) => l.area_id === a.id || l.linked_area_id === a.id).map((l) => (l.area_id === a.id ? l.linked_area_id : l.area_id)),
+    checkpointCount: one('SELECT COUNT(*) AS n FROM checkpoints WHERE area_id = ? AND is_active = 1', a.id).n,
+  }));
+}
+
+export function createArea(raw) {
+  const a = areaSchema.parse(raw);
+  return uniqueGuard(() => {
+    const info = run('INSERT INTO areas (name, governorate, center_lat, center_lng, is_active) VALUES (?, ?, ?, ?, ?)',
+      a.name, a.governorate, a.centerLat, a.centerLng, a.isActive === false ? 0 : 1);
+    return listAreas().find((x) => x.id === Number(info.lastInsertRowid));
+  });
+}
+
+export function updateArea(id, raw) {
+  const a = areaSchema.partial().parse(raw);
+  const cur = one('SELECT * FROM areas WHERE id = ?', id);
+  if (!cur) throw notFound('Area');
+  uniqueGuard(() => run('UPDATE areas SET name = ?, governorate = ?, center_lat = ?, center_lng = ?, is_active = ? WHERE id = ?',
+    a.name ?? cur.name, a.governorate ?? cur.governorate, a.centerLat ?? cur.center_lat, a.centerLng ?? cur.center_lng,
+    a.isActive === undefined ? cur.is_active : a.isActive ? 1 : 0, id));
+  return listAreas().find((x) => x.id === Number(id));
+}
+
+export function linkAreas(raw) {
+  const { areaId, linkedAreaId } = z.object({ areaId: z.coerce.number().int(), linkedAreaId: z.coerce.number().int() }).parse(raw);
+  if (areaId === linkedAreaId) throw badRequest('SAME_AREA', 'An area is always compatible with itself.');
+  for (const id of [areaId, linkedAreaId]) if (!one('SELECT 1 FROM areas WHERE id = ?', id)) throw notFound('Area');
+  run('INSERT OR IGNORE INTO area_links (area_id, linked_area_id) VALUES (?, ?)', Math.min(areaId, linkedAreaId), Math.max(areaId, linkedAreaId));
+  return listAreas();
+}
+
+export function unlinkAreas(raw) {
+  const { areaId, linkedAreaId } = z.object({ areaId: z.coerce.number().int(), linkedAreaId: z.coerce.number().int() }).parse(raw);
+  run('DELETE FROM area_links WHERE area_id = ? AND linked_area_id = ?', Math.min(areaId, linkedAreaId), Math.max(areaId, linkedAreaId));
+  return listAreas();
+}
+
+// ---------- Checkpoints ----------
+const checkpointSchema = z.object({ areaId: z.coerce.number().int().positive(), name: z.string().trim().min(2), landmark: z.string().trim().optional(), lat, lng, isActive: bool.optional() });
+const cpView = (c) => ({
+  id: c.id, areaId: c.area_id, areaName: c.area_name, name: c.name, landmark: c.landmark, lat: c.lat, lng: c.lng, isActive: !!c.is_active,
+  photoUrl: c.photo_file ? `/checkpoints/${c.id}/photo` : null,
+  source: c.source ?? 'admin', rating: c.rating ?? null,
+});
+
+const requireGoogle = () => {
+  if (!mapsEnabled()) throw badRequest('MAPS_DISABLED', 'Map services are switched off on the server (MAPS_PROVIDER=offline).');
+};
+
+/** One tap: import well-known public meeting places around an area from Google Maps. */
+export async function importCheckpoints(areaId) {
+  requireGoogle();
+  const area = one('SELECT * FROM areas WHERE id = ?', areaId);
+  if (!area) throw notFound('Area');
+  const places = await nearbyMeetingPlaces({ lat: area.center_lat, lng: area.center_lng }, 3000, 20);
+  const before = one('SELECT COUNT(*) AS n FROM checkpoints').n;
+  tx(() => { for (const p of places) saveGooglePlaceAsCheckpoint(p, [], loadGeo(), area.id); });
+  const added = one('SELECT COUNT(*) AS n FROM checkpoints').n - before;
+  return { found: places.length, added, checkpoints: listCheckpoints() };
+}
+
+/** Add a checkpoint by picking a place from Google search. */
+export async function addCheckpointFromPlace(raw) {
+  requireGoogle();
+  const { placeId, areaId } = z.object({ placeId: z.string().min(5), areaId: z.coerce.number().int().positive().optional() }).parse(raw);
+  const place = await placeDetails(placeId);
+  const area = areaId ?? nearestArea(place.lat, place.lng).area.id;
+  const cp = tx(() => saveGooglePlaceAsCheckpoint(place, [], loadGeo(), area));
+  return listCheckpoints().find((x) => x.id === cp.id);
+}
+
+/** Add a popular destination by picking a place from Google search. */
+export async function addDestinationFromPlace(raw) {
+  requireGoogle();
+  const { placeId } = z.object({ placeId: z.string().min(5) }).parse(raw);
+  const place = await placeDetails(placeId);
+  return destView(upsertDestination(place, { featured: true }));
+}
+
+/** Admin uploads a photo of the checkpoint so passengers recognise the exact spot. */
+export function setCheckpointPhoto(id, fileName, mimeType) {
+  if (!one('SELECT 1 FROM checkpoints WHERE id = ?', id)) throw notFound('Checkpoint');
+  run('UPDATE checkpoints SET photo_file = ?, photo_mime = ? WHERE id = ?', fileName, mimeType, id);
+  return listCheckpoints().find((x) => x.id === Number(id));
+}
+
+export function getCheckpointPhoto(id) {
+  const c = one('SELECT photo_file, photo_mime FROM checkpoints WHERE id = ?', id);
+  if (!c?.photo_file) throw notFound('Photo');
+  return c;
+}
+
+export function listCheckpoints() {
+  return all('SELECT c.*, a.name AS area_name FROM checkpoints c JOIN areas a ON a.id = c.area_id ORDER BY a.name, c.name').map(cpView);
+}
+
+export function createCheckpoint(raw) {
+  const c = checkpointSchema.parse(raw);
+  if (!one('SELECT 1 FROM areas WHERE id = ?', c.areaId)) throw notFound('Area');
+  return uniqueGuard(() => {
+    const info = run('INSERT INTO checkpoints (area_id, name, landmark, lat, lng, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+      c.areaId, c.name, c.landmark ?? null, c.lat, c.lng, c.isActive === false ? 0 : 1);
+    return listCheckpoints().find((x) => x.id === Number(info.lastInsertRowid));
+  });
+}
+
+export function updateCheckpoint(id, raw) {
+  const c = checkpointSchema.partial().parse(raw);
+  const cur = one('SELECT * FROM checkpoints WHERE id = ?', id);
+  if (!cur) throw notFound('Checkpoint');
+  uniqueGuard(() => run('UPDATE checkpoints SET area_id = ?, name = ?, landmark = ?, lat = ?, lng = ?, is_active = ? WHERE id = ?',
+    c.areaId ?? cur.area_id, c.name ?? cur.name, c.landmark ?? cur.landmark, c.lat ?? cur.lat, c.lng ?? cur.lng,
+    c.isActive === undefined ? cur.is_active : c.isActive ? 1 : 0, id));
+  return listCheckpoints().find((x) => x.id === Number(id));
+}
+
+// ---------- Destinations ----------
+const destSchema = z.object({ name: z.string().trim().min(2), address: z.string().trim().optional(), lat, lng, isActive: bool.optional(), isFeatured: bool.optional() });
+const destView = (d) => ({
+  id: d.id, name: d.name, address: d.address, lat: d.lat, lng: d.lng, isActive: !!d.is_active,
+  isFeatured: d.is_featured == null ? true : !!d.is_featured, source: d.source ?? 'admin',
+});
+
+export function listDestinations() {
+  return all('SELECT * FROM destinations ORDER BY name').map(destView);
+}
+
+export function createDestination(raw) {
+  const d = destSchema.parse(raw);
+  return uniqueGuard(() => {
+    const info = run('INSERT INTO destinations (name, address, lat, lng, is_active) VALUES (?, ?, ?, ?, ?)',
+      d.name, d.address ?? null, d.lat, d.lng, d.isActive === false ? 0 : 1);
+    return destView(one('SELECT * FROM destinations WHERE id = ?', Number(info.lastInsertRowid)));
+  });
+}
+
+export function updateDestination(id, raw) {
+  const d = destSchema.partial().parse(raw);
+  const cur = one('SELECT * FROM destinations WHERE id = ?', id);
+  if (!cur) throw notFound('Destination');
+  uniqueGuard(() => run('UPDATE destinations SET name = ?, address = ?, lat = ?, lng = ?, is_active = ?, is_featured = ? WHERE id = ?',
+    d.name ?? cur.name, d.address ?? cur.address, d.lat ?? cur.lat, d.lng ?? cur.lng,
+    d.isActive === undefined ? cur.is_active : d.isActive ? 1 : 0,
+    d.isFeatured === undefined ? cur.is_featured : d.isFeatured ? 1 : 0, id));
+  return destView(one('SELECT * FROM destinations WHERE id = ?', id));
+}
+
+// ---------- Users & verification ----------
+export function listUsers({ status, role } = {}) {
+  let sql = "SELECT * FROM users WHERE role <> 'admin'";
+  const p = [];
+  if (status) { sql += ' AND verification_status = ?'; p.push(status); }
+  if (role) { sql += ' AND role = ?'; p.push(role); }
+  sql += " ORDER BY CASE verification_status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 200";
+  return all(sql, ...p).map((u) => ({ ...profileView(u), nationalId: u.national_id, isActive: !!u.is_active }));
+}
+
+export function setVerification(id, raw) {
+  const { status, note } = z.object({ status: z.enum(['approved', 'rejected']), note: z.string().trim().max(300).optional() }).parse(raw);
+  const u = one("SELECT * FROM users WHERE id = ? AND role <> 'admin'", id);
+  if (!u) throw notFound('User');
+  if (status === 'rejected' && !note) throw badRequest('NOTE_REQUIRED', 'Please give the user a reason for the rejection.');
+  tx(() => {
+    run('UPDATE users SET verification_status = ?, verification_note = ? WHERE id = ?', status, note ?? null, id);
+    notify(u.id, 'verification_updated', { status, role: u.role, note }, { status });
+  });
+  return listUsers().find((x) => x.id === Number(id));
+}
+
+export function getDocument(userId, docType) {
+  const d = one('SELECT * FROM user_documents WHERE user_id = ? AND doc_type = ?', userId, docType);
+  if (!d) throw notFound('Document');
+  return d;
+}
+
+// ---------- Rides, revenue, settings ----------
+export function listRides({ status } = {}, admin) {
+  const rows = status
+    ? all('SELECT * FROM shared_rides WHERE status = ? ORDER BY departure_at DESC LIMIT 200', status)
+    : all('SELECT * FROM shared_rides ORDER BY departure_at DESC LIMIT 200');
+  return rows.map((r) => rideView(r, admin));
+}
+
+export function stats() {
+  const byStatus = Object.fromEntries(all('SELECT status, COUNT(*) AS n FROM shared_rides GROUP BY status').map((r) => [r.status, r.n]));
+  const fees = one(`SELECT COUNT(*) AS n, COALESCE(SUM(amount),0) AS total,
+                    COALESCE(SUM(CASE WHEN status='due' THEN amount ELSE 0 END),0) AS due FROM platform_fees`);
+  const users = Object.fromEntries(all("SELECT role || ':' || verification_status AS k, COUNT(*) AS n FROM users GROUP BY k").map((r) => [r.k, r.n]));
+  const openRequests = one("SELECT COUNT(*) AS n FROM ride_requests WHERE status = 'open'").n;
+  return {
+    ridesByStatus: byStatus,
+    openRequests,
+    openSos: one("SELECT COUNT(*) AS n FROM sos_alerts WHERE status = 'open'").n,
+    activeRecurring: one('SELECT COUNT(*) AS n FROM recurring_bookings WHERE is_active = 1').n,
+    averageRating: one('SELECT ROUND(AVG(stars),1) AS a FROM ratings').a,
+    users,
+    revenue: {
+      currency: 'EGP',
+      feePerCompletedRide: toEgp(PLATFORM_FEE_PIASTERS),
+      completedRides: fees.n,
+      platformRevenue: toEgp(fees.total), // = EGP 5 × completed rides
+      outstandingFromDrivers: toEgp(fees.due),
+    },
+  };
+}
+
+export function listFees({ status } = {}) {
+  const rows = all(
+    `SELECT f.*, u.full_name FROM platform_fees f JOIN users u ON u.id = f.driver_id
+     ${status ? 'WHERE f.status = ?' : ''} ORDER BY f.id DESC LIMIT 500`, ...(status ? [status] : []));
+  return rows.map((f) => ({ id: f.id, rideId: f.ride_id, driverId: f.driver_id, driverName: f.full_name, amount: toEgp(f.amount), status: f.status, createdAt: f.created_at, settledAt: f.settled_at }));
+}
+
+/** Marks all due EGP 5 fees for a driver as collected. */
+export function settleDriverFees(driverId) {
+  const info = run("UPDATE platform_fees SET status = 'settled', settled_at = ? WHERE driver_id = ? AND status = 'due'", now().toISOString(), driverId);
+  return { settled: Number(info.changes) };
+}
+
+export const getTariffView = () => {
+  const t = getTariff();
+  return { baseFare: toEgp(t.baseFare), perKm: toEgp(t.perKm), minFare: toEgp(t.minFare), roundTo: toEgp(t.roundTo), platformFeePerRide: toEgp(PLATFORM_FEE_PIASTERS) };
+};
+
+export function updateTariff(raw) {
+  const egp = z.coerce.number().min(0).max(100000);
+  const t = z.object({ baseFare: egp.optional(), perKm: egp.optional(), minFare: egp.optional(), roundTo: egp.optional() }).parse(raw);
+  const piasters = Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined).map(([k, v]) => [k, Math.round(v * 100)]));
+  try {
+    setTariff(piasters);
+  } catch (e) {
+    throw badRequest('INVALID_TARIFF', e.message);
+  }
+  return getTariffView();
+}

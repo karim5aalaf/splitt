@@ -1,0 +1,167 @@
+import { config } from '../config.js';
+import { all, one } from '../db/index.js';
+import { fareView, toEgp } from '../domain/fare.js';
+import { addMinutes } from '../lib/clock.js';
+import { myRatingsFor, reputation } from './safetyService.js';
+
+/** D23: before a ride is confirmed, other passengers only see first name + last initial. */
+export function displayName(fullName) {
+  const parts = String(fullName).trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+}
+
+const area = (id) => (id ? one('SELECT id, name, governorate FROM areas WHERE id = ?', id) : null);
+const destination = (id) => one('SELECT id, name, address, lat, lng FROM destinations WHERE id = ?', id);
+const checkpoint = (id) => {
+  if (!id) return null;
+  const c = one(
+    `SELECT c.id, c.name, c.landmark, c.lat, c.lng, c.photo_file, a.name AS area_name, a.id AS area_id
+     FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.id = ?`, id);
+  return c && {
+    id: c.id, name: c.name, landmark: c.landmark, lat: c.lat, lng: c.lng, area: { id: c.area_id, name: c.area_name },
+    photoUrl: c.photo_file ? `/checkpoints/${c.id}/photo` : null,
+  };
+};
+
+/** A request as shown to OTHER passengers in the "available rides" feed. */
+export function publicRequestView(r) {
+  const u = one('SELECT full_name, gender, verification_status FROM users WHERE id = ?', r.passenger_id);
+  return {
+    id: r.id,
+    passenger: {
+      displayName: displayName(u.full_name), gender: u.gender, verified: u.verification_status === 'approved',
+      reputation: reputation(r.passenger_id),
+    },
+    destination: destination(r.destination_id),
+    travelDate: r.travel_date,
+    departureTime: r.departure_time,
+    flexMinutes: r.flex_minutes ?? 0,
+    womenOnly: !!r.women_only,
+    area: area(r.area_id),
+    proposedCheckpoint: checkpoint(r.proposed_checkpoint_id),
+    estimatedFare: r.estimated_total_fare ? fareView(r.estimated_total_fare) : null,
+    createdAt: r.created_at,
+  };
+}
+
+/** A request as shown to its owner. */
+export function ownRequestView(r) {
+  const base = publicRequestView(r);
+  const incoming = all(
+    "SELECT COUNT(*) AS n FROM match_requests WHERE target_request_id = ? AND status = 'pending'", r.id)[0].n;
+  const outgoing = all(
+    "SELECT COUNT(*) AS n FROM match_requests WHERE requester_request_id = ? AND status = 'pending'", r.id)[0].n;
+  let ride = null;
+  if (r.shared_ride_id) {
+    const s = one('SELECT id, status, driver_id FROM shared_rides WHERE id = ?', r.shared_ride_id);
+    ride = s && { id: s.id, status: s.status, hasDriver: !!s.driver_id };
+  }
+  return {
+    ...base,
+    status: r.status,
+    statusReason: r.status_reason,
+    recurringId: r.recurring_id ?? null,
+    pendingIncoming: incoming,
+    pendingOutgoing: outgoing,
+    sharedRide: ride,
+  };
+}
+
+export function matchRequestView(m, viewerRequestId) {
+  const requester = one('SELECT * FROM ride_requests WHERE id = ?', m.requester_request_id);
+  const target = one('SELECT * FROM ride_requests WHERE id = ?', m.target_request_id);
+  const direction = viewerRequestId === m.target_request_id ? 'incoming' : 'outgoing';
+  const other = direction === 'incoming' ? requester : target;
+  return {
+    id: m.id,
+    direction,
+    status: m.status,
+    myRequestId: direction === 'incoming' ? target.id : requester.id,
+    otherPassenger: publicRequestView(other).passenger,
+    otherArea: area(other.area_id),
+    destination: destination(target.destination_id),
+    travelDate: target.travel_date,
+    departureTime: target.departure_time,
+    proposedCheckpoint: checkpoint(m.proposed_checkpoint_id),
+    fare: fareView(m.proposed_total_fare),
+    createdAt: m.created_at,
+    respondedAt: m.responded_at,
+  };
+}
+
+function vehicleView(driverId) {
+  const d = one('SELECT * FROM driver_profiles WHERE user_id = ?', driverId);
+  return d && {
+    make: d.vehicle_make, model: d.vehicle_model, year: d.vehicle_year, color: d.vehicle_color,
+    plateNumber: d.plate_number, frontPassengerSeats: d.front_passenger_seats, rearSeats: d.rear_seats,
+  };
+}
+
+const CONFIRMED = new Set(['driver_assigned', 'driver_arrived', 'in_progress', 'completed']);
+
+/**
+ * Shared ride as seen by a passenger, a driver or an admin. Contact details are only included
+ * for the three people in a confirmed ride (D23).
+ */
+export function rideView(s, viewer) {
+  const isParty = [s.passenger_a_id, s.passenger_b_id, s.driver_id].includes(viewer.id);
+  const showContacts = (CONFIRMED.has(s.status) && isParty) || viewer.role === 'admin';
+  const seats = all(
+    `SELECT rs.*, u.full_name, u.gender, u.phone FROM ride_seats rs JOIN users u ON u.id = rs.passenger_id
+     WHERE rs.ride_id = ? ORDER BY rs.seat, rs.passenger_id`, s.id);
+  const departureAt = new Date(s.departure_at);
+  const events = all('SELECT event, detail, created_at FROM ride_events WHERE ride_id = ? ORDER BY id', s.id);
+
+  const view = {
+    id: s.id,
+    status: s.status,
+    statusReason: s.status_reason,
+    passengerCount: seats.length,
+    destination: destination(s.destination_id),
+    checkpoint: checkpoint(s.checkpoint_id),
+    travelDate: s.travel_date,
+    departureTime: s.departure_time,
+    departureAt: s.departure_at,
+    checkpointArrivalAt: s.checkpoint_arrival_at,
+    passengerArriveBy: addMinutes(departureAt, -config.passengerArrivalLeadMinutes).toISOString(),
+    distanceKm: s.distance_km,
+    estDurationMin: s.est_duration_min,
+    fare: fareView(s.total_fare),
+    requiredSeats: { front: s.required_front_seats, rear: s.required_rear_seats },
+    womenOnly: !!s.women_only,
+    // No-show handling: 'pending' = the present passenger must choose full fare or cancel.
+    soloStatus: s.solo_status ?? null,
+    soloDeadline: s.solo_requested_at ? addMinutes(new Date(s.solo_requested_at), config.soloDecisionMinutes).toISOString() : null,
+    seating: seats.map((x) => ({
+      passengerId: x.passenger_id,
+      name: showContacts ? x.full_name : displayName(x.full_name),
+      gender: x.gender,
+      seat: x.seat,
+      fareShare: toEgp(x.fare_share),
+      paymentStatus: x.payment_status,
+      paymentMethod: x.payment_method,
+      boardStatus: x.board_status,
+      noShowFee: toEgp(x.no_show_fee ?? 0),
+      reputation: reputation(x.passenger_id),
+      phone: showContacts ? x.phone : undefined,
+      isMe: x.passenger_id === viewer.id,
+    })),
+    driver: null,
+    timeline: events.map((e) => ({ event: e.event, detail: e.detail, at: e.created_at })),
+    myRatings: isParty && s.status === 'completed' ? myRatingsFor(s.id, viewer.id) : [],
+    createdAt: s.created_at,
+  };
+  if (s.driver_id) {
+    const d = one('SELECT id, full_name, phone FROM users WHERE id = ?', s.driver_id);
+    view.driver = {
+      id: d.id,
+      name: showContacts ? d.full_name : displayName(d.full_name),
+      phone: showContacts ? d.phone : undefined,
+      vehicle: vehicleView(d.id),
+      reputation: reputation(d.id),
+    };
+  }
+  const mySeat = seats.find((x) => x.passenger_id === viewer.id);
+  if (mySeat) view.mySeat = { seat: mySeat.seat, fareShare: toEgp(mySeat.fare_share), paymentMethod: mySeat.payment_method, boardStatus: mySeat.board_status };
+  return view;
+}
