@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { bookableDates } from '../domain/bookingRules.js';
 import { now } from '../lib/clock.js';
 import { encrypt } from '../lib/fileCrypto.js';
+import { SAMPLE_DOC_NAMES, samplePdf } from '../lib/sampleDocument.js';
 import { REQUIRED_DOCS } from '../services/authService.js';
 import { postRequest } from '../services/passengerService.js';
 import { recordAcceptance, requiredDocs } from '../services/legalService.js';
@@ -77,33 +78,13 @@ const DRIVERS = [
     license: 'DL-6618254', car: ['Kia', 'Cerato', 2021, 'Black', 'ط ل ج 5106'], areas: ['maadi', 'dokki'] },
 ];
 
-/** A one-page PDF clearly marked as a sample, so the admin can practise reviewing documents. */
-function samplePdf(label) {
-  const text = `BT /F1 20 Tf 24 160 Td (SPLITT DEMO) Tj /F1 13 Tf 0 -34 Td (Sample: ${label}) Tj 0 -22 Td (Not a real document) Tj ET`;
-  const objs = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 340 215] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  let pdf = '%PDF-1.4\n';
-  const offsets = objs.map((o, i) => { const at = pdf.length; pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
-  const xref = pdf.length;
-  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
-  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(pdf, 'latin1');
-}
-
-const DOC_NAMES = { national_id_front: 'National ID - front', national_id_back: 'National ID - back', driver_license: 'Driving license', vehicle_license: 'Vehicle license' };
-
 /** Gives the accounts waiting for approval sample documents (encrypted like real uploads). */
 function seedSampleDocuments(stamp) {
   fs.mkdirSync(config.uploadDir, { recursive: true });
   for (const u of all("SELECT id, role FROM users WHERE verification_status = 'pending'")) {
     for (const type of REQUIRED_DOCS[u.role]) {
       const fileName = `demo-${u.id}-${type}.pdf.enc`;
-      fs.writeFileSync(path.join(config.uploadDir, fileName), encrypt(samplePdf(DOC_NAMES[type])), { mode: 0o600 });
+      fs.writeFileSync(path.join(config.uploadDir, fileName), encrypt(samplePdf(SAMPLE_DOC_NAMES[type])), { mode: 0o600 });
       run('INSERT INTO user_documents (user_id, doc_type, file_name, mime_type, uploaded_at) VALUES (?, ?, ?, ?, ?)', u.id, type, fileName, 'application/pdf', stamp);
     }
   }

@@ -9,20 +9,63 @@ import { useSession } from '../lib/session';
 import type { Gender, Profile, Role } from '../lib/types';
 import { Badge, Banner, Button, Card, Chips, colors, Field, Gap, H1, InfoRow, Muted, Row, Screen, SectionTitle } from '../components/ui';
 import { Checkbox, LegalLinks } from '../components/legal';
+import { IdDocuments } from '../components/shared-screens';
 
-/** Client-side preview of what the server validates: DOB + gender are encoded in the Egyptian national ID. */
-function decodeNationalId(id: string): { dob: string; gender: Gender } | null {
-  if (!/^[23]\d{13}$/.test(id)) return null;
+// Same rules as the server (backend/src/lib/nationalId.js), so mistakes show on the right step, not at the end.
+const GOVERNORATES = new Set(['01', '02', '03', '04', '11', '12', '13', '14', '15', '16', '17', '18', '19', '21', '22', '23',
+  '24', '25', '26', '27', '28', '29', '31', '32', '33', '34', '35', '88']);
+const MINIMUM_AGE = 18;
+
+/** DOB + gender are encoded in the Egyptian national ID. null = not 14 digits yet. */
+function checkNationalId(id: string): { dob: string; gender: Gender } | { error: string } | null {
+  if (!/^\d{14}$/.test(id)) return null;
+  if (id[0] !== '2' && id[0] !== '3') return { error: t('An ID number starts with 2 or 3.') };
   const year = (id[0] === '2' ? 1900 : 2000) + Number(id.slice(1, 3));
-  const dob = `${year}-${id.slice(3, 5)}-${id.slice(5, 7)}`;
-  return { dob, gender: Number(id[12]) % 2 === 1 ? 'male' : 'female' };
+  const month = Number(id.slice(3, 5));
+  const day = Number(id.slice(5, 7));
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return { error: t('This ID number contains an impossible birth date. Check the digits.') };
+  }
+  if (!GOVERNORATES.has(id.slice(7, 9))) return { error: t('This ID number has an unknown governorate code. Check the digits.') };
+  return { dob: d.toISOString().slice(0, 10), gender: Number(id[12]) % 2 === 1 ? 'male' : 'female' };
 }
+
+function ageOn(dob: string, today = new Date()) {
+  const [y, m, d] = dob.split('-').map(Number);
+  let age = today.getFullYear() - y;
+  if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) age -= 1;
+  return age;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const nameOk = (s: string) => s.trim().length >= 5 && s.trim().split(/\s+/).length >= 2;
 
 const STEPS = ['Account type', 'Personal details', 'Identity', 'Trip details', 'Terms'];
 
+/** Which step to send the user back to when the server refuses a field or a rule. */
+const STEP_OF_FIELD: Record<string, number> = {
+  fullName: 1, phone: 1, email: 1, password: 1, nationalId: 2, gender: 2, dateOfBirth: 2,
+  homeAreaId: 3, licenseNumber: 3, licenseExpiry: 3, vehicleMake: 3, vehicleModel: 3, vehicleYear: 3, vehicleColor: 3,
+  plateNumber: 3, frontPassengerSeats: 3, rearSeats: 3, serviceAreaIds: 3, acceptTerms: 4, acceptDriverAgreement: 4,
+};
+const STEP_OF_CODE: Record<string, number> = {
+  PHONE_TAKEN: 1, EMAIL_TAKEN: 1, PHONE_NOT_VERIFIED: 1, INVALID_NATIONAL_ID: 2, NATIONAL_ID_MISMATCH: 2,
+  NATIONAL_ID_TAKEN: 2, UNDERAGE: 2, INVALID_AREA: 3, LICENSE_EXPIRED: 3,
+};
+/** Plain-language messages for fields the server rejected (instead of technical validation text). */
+const FIELD_MESSAGE: Record<string, string> = {
+  fullName: 'Enter at least your first and last name, as on your ID.',
+  email: 'Enter a full email address like name@example.com, or leave it empty.',
+  password: 'Password must be at least 8 characters.',
+  dateOfBirth: 'Use the date format YYYY-MM-DD.',
+  licenseExpiry: 'Use the date format YYYY-MM-DD.',
+};
+
 export default function Register() {
   const params = useLocalSearchParams<{ role?: Role }>();
-  const { meta, signIn } = useSession();
+  const { meta, signIn, user } = useSession();
+  const [created, setCreated] = useState(false);
   const [step, setStep] = useState(params.role ? 1 : 0);
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState({
@@ -36,7 +79,8 @@ export default function Register() {
     acceptDriverAgreement: false,
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
-  const decoded = useMemo(() => decodeNationalId(f.nationalId), [f.nationalId]);
+  const idCheck = useMemo(() => checkNationalId(f.nationalId), [f.nationalId]);
+  const decoded = idCheck && 'dob' in idCheck ? idCheck : null;
   const areas = meta?.areas ?? [];
 
   // Phone ownership: an SMS code proves the number before the account is created.
@@ -64,15 +108,37 @@ export default function Register() {
     }
   };
 
+  // Inline problems, shown under the field as soon as something is typed.
+  const errs = {
+    fullName: f.fullName && !nameOk(f.fullName) ? t('Enter at least your first and last name, as on your ID.') : undefined,
+    email: f.email.trim() && !EMAIL_RE.test(f.email.trim()) ? t('Enter a full email address like name@example.com, or leave it empty.') : undefined,
+    password: f.password && f.password.length < 8 ? t('Password must be at least 8 characters.') : undefined,
+    nationalId: idCheck && 'error' in idCheck ? idCheck.error
+      : decoded && ageOn(decoded.dob) < MINIMUM_AGE ? t('You must be at least 18 years old to use Splitt.') : undefined,
+    gender: decoded && f.gender && f.gender !== decoded.gender ? t("Doesn't match your ID number.") : undefined,
+    dateOfBirth: decoded && f.dateOfBirth && f.dateOfBirth !== decoded.dob
+      ? t("Doesn't match your ID number.") : f.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(f.dateOfBirth) ? t('Use the date format YYYY-MM-DD.') : undefined,
+  };
+
   const stepValid = [
     true,
-    f.fullName.trim().split(/\s+/).length >= 2 && phoneOk && phoneConfirmed && f.password.length >= 8,
-    /^\d{14}$/.test(f.nationalId) && !!f.gender && /^\d{4}-\d{2}-\d{2}$/.test(f.dateOfBirth),
+    nameOk(f.fullName) && phoneOk && phoneConfirmed && f.password.length >= 8 && !errs.email,
+    !!decoded && !errs.nationalId && !!f.gender && !errs.gender && /^\d{4}-\d{2}-\d{2}$/.test(f.dateOfBirth) && !errs.dateOfBirth,
     f.role === 'passenger'
       ? !!f.homeAreaId
       : !!(f.licenseNumber && /^\d{4}-\d{2}-\d{2}$/.test(f.licenseExpiry) && f.vehicleMake && f.vehicleModel && /^\d{4}$/.test(f.vehicleYear) && f.vehicleColor && f.plateNumber && f.serviceAreaIds.length),
     f.acceptTerms && (f.role === 'passenger' || f.acceptDriverAgreement),
   ];
+  // What still blocks "Continue" on this step, so the button is never greyed out without a reason.
+  const blocker = [
+    null,
+    !phoneConfirmed && phoneOk ? t('Confirm your mobile number with the SMS code to continue.')
+      : errs.email ? t('Fix the email address, or leave it empty, to continue.')
+      : t('Fill in your full name, mobile number and a password of at least 8 characters to continue.'),
+    t('Enter a valid ID number, with gender and date of birth matching it, to continue.'),
+    f.role === 'passenger' ? t('Choose your home area to continue.') : t('Fill in your license, vehicle and at least one service area to continue.'),
+    t('Accept the terms to create your account.'),
+  ][step];
 
   const submit = async () => {
     setError(null);
@@ -89,13 +155,38 @@ export default function Register() {
     try {
       const r = await api.post<{ token: string; user: Profile }>('/auth/register', { ...body, phoneVerificationToken: verified?.token });
       await signIn(r.token, r.user);
-      router.replace(`/${r.user.role}/profile` as never);
+      setCreated(true); // next: the "Upload your ID" step
     } catch (e) {
-      setError(errorMessage(e));
-      // The phone confirmation is valid for 30 minutes; after that, confirm again.
-      if (e instanceof ApiError && e.code === 'PHONE_NOT_VERIFIED') { setVerified(null); sms.reset(); setStep(1); }
+      // Show the reason, in plain words, on the step where it can be fixed.
+      const field = e instanceof ApiError ? e.field : null;
+      setError(e instanceof ApiError && e.code === 'VALIDATION_ERROR' && field && FIELD_MESSAGE[field] ? t(FIELD_MESSAGE[field]) : errorMessage(e));
+      if (e instanceof ApiError) {
+        const target = STEP_OF_CODE[e.code] ?? (field ? STEP_OF_FIELD[field] : undefined);
+        if (target !== undefined) setStep(target);
+        // The phone confirmation is valid for 30 minutes; after that, confirm again.
+        if (e.code === 'PHONE_NOT_VERIFIED') { setVerified(null); sms.reset(); }
+      }
     }
   };
+
+  // Account created: last step is the ID upload, so nobody has to hunt for it on the profile.
+  if (created && user) {
+    const done = user.missingDocuments.length === 0;
+    return (
+      <Screen>
+        <Muted>{t('Account created')}</Muted>
+        <H1>{t('Upload your ID')}</H1>
+        <View style={{ flexDirection: 'row', gap: 4, marginBottom: 18 }}>
+          {STEPS.map((_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.primary }} />)}
+        </View>
+        <Muted style={{ marginBottom: 12 }}>{t('Last step: add photos of your documents so an admin can verify you. You can book rides once you are approved.')}</Muted>
+        <Card><IdDocuments user={user} /></Card>
+        {done ? <Banner tone="good" title={t('All documents uploaded')}>{t('An admin will review them soon. We will notify you.')}</Banner> : null}
+        <Button title={done ? t('Done') : t('Continue')} disabled={!done} onPress={() => router.replace(`/${user.role}` as never)} />
+        {!done ? <Button variant="ghost" title={t('Do it later')} onPress={() => router.replace(`/${user.role}/profile` as never)} /> : null}
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -104,8 +195,6 @@ export default function Register() {
       <View style={{ flexDirection: 'row', gap: 4, marginBottom: 18 }}>
         {STEPS.map((_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? colors.primary : colors.border }} />)}
       </View>
-      {error ? <Banner tone="bad" title={t('Could not create account')}>{error}</Banner> : null}
-
       {step === 0 && (
         <Chips label={t('I want to register as')} value={f.role} onChange={(v) => set('role', v)}
           options={[{ value: 'passenger', label: t('Passenger'), sub: t('Share rides, pay half') }, { value: 'driver', label: t('Driver'), sub: t('Drive 2 passengers per trip') }]} />
@@ -113,7 +202,7 @@ export default function Register() {
 
       {step === 1 && (
         <>
-          <Field label={t('Full name (as on your national ID)')} value={f.fullName} onChangeText={(v) => set('fullName', v)} autoComplete="name" />
+          <Field label={t('Full name (as on your national ID)')} value={f.fullName} onChangeText={(v) => set('fullName', v)} autoComplete="name" error={errs.fullName} />
           <Field label={t('Mobile number')} placeholder="01012345678" keyboardType="phone-pad" value={f.phone}
             onChangeText={(v) => { set('phone', v.trim()); if (sms.sent) { sms.reset(); setCode(''); } }} />
           {needsSms ? (
@@ -139,8 +228,8 @@ export default function Register() {
               </Card>
             )
           ) : null}
-          <Field label={t('Email (optional)')} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={(v) => set('email', v)} />
-          <Field label={t('Password')} hint={t('At least 8 characters')} secureTextEntry value={f.password} onChangeText={(v) => set('password', v)} />
+          <Field label={t('Email (optional)')} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={(v) => set('email', v)} error={errs.email} />
+          <Field label={t('Password')} hint={t('At least 8 characters')} secureTextEntry value={f.password} onChangeText={(v) => set('password', v)} error={errs.password} />
         </>
       )}
 
@@ -150,14 +239,16 @@ export default function Register() {
             onChangeText={(v) => {
               const id = v.replace(/\D/g, '');
               set('nationalId', id);
-              const d = decodeNationalId(id);
-              if (d) setF((p) => ({ ...p, nationalId: id, gender: d.gender, dateOfBirth: d.dob }));
+              const d = checkNationalId(id);
+              if (d && 'dob' in d) setF((p) => ({ ...p, nationalId: id, gender: d.gender, dateOfBirth: d.dob }));
             }}
-            hint={decoded ? t('Date of birth and gender were filled in from your ID.') : t('We check that your details match your ID.')} />
+            hint={decoded ? t('Date of birth and gender were filled in from your ID.') : t('We check that your details match your ID.')}
+            error={errs.nationalId} />
           <Chips label={t('Gender')} value={f.gender} onChange={(v) => set('gender', v)}
             options={[{ value: 'male', label: genderLabel('male') }, { value: 'female', label: genderLabel('female') }]} />
-          <Field label={t('Date of birth')} placeholder="YYYY-MM-DD" value={f.dateOfBirth} onChangeText={(v) => set('dateOfBirth', v)} />
-          <Muted>{t("After you sign up, you'll upload photos of the front and back of your ID from your profile. An admin reviews every account.")}</Muted>
+          {errs.gender ? <Muted style={{ color: colors.danger, marginTop: -10, marginBottom: 12, fontSize: 12 }}>{errs.gender}</Muted> : null}
+          <Field label={t('Date of birth')} placeholder="YYYY-MM-DD" value={f.dateOfBirth} onChangeText={(v) => set('dateOfBirth', v)} error={errs.dateOfBirth} />
+          <Muted>{t("Right after you create your account, you'll add photos of the front and back of your ID. An admin reviews every account.")}</Muted>
         </>
       )}
 
@@ -229,10 +320,13 @@ export default function Register() {
       )}
 
       <Gap />
+      {/* Errors sit right above the buttons, where the user is looking when they tap. */}
+      {error ? <Banner tone="bad" title={t('Could not create account')}>{error}</Banner> : null}
+      {!stepValid[step] && blocker ? <Muted style={{ textAlign: 'center', marginBottom: 10 }}>{blocker}</Muted> : null}
       <Row>
         {step > 0 ? <Button style={{ flex: 1 }} variant="secondary" title={t('Back')} onPress={() => setStep(step - 1)} /> : null}
         {step < STEPS.length - 1
-          ? <Button style={{ flex: 2 }} title={t('Continue')} disabled={!stepValid[step]} onPress={() => setStep(step + 1)} />
+          ? <Button style={{ flex: 2 }} title={t('Continue')} disabled={!stepValid[step]} onPress={() => { setError(null); setStep(step + 1); }} />
           : <Button style={{ flex: 2 }} title={t('Create account')} disabled={!stepValid.every(Boolean)} onPress={submit} />}
       </Row>
     </Screen>

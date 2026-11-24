@@ -86,9 +86,16 @@ describe('Splitt Test Run checklist', () => {
     assert.equal(code(await as(api, t.laila).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA() })), 'NOT_VERIFIED');
     assert.equal(code(await as(api, t.admin).post(`/admin/users/${reg.user.id}/verification`).send({ status: 'approved' })), 'DOCUMENTS_MISSING', 'no approval without documents');
 
-    // A5 documents
-    for (const d of ['national_id_front', 'national_id_back']) ok(await as(api, t.laila).post(`/me/documents/${d}`).attach('file', PNG, { filename: 'id.png', contentType: 'image/png' }), 201);
+    // A5 documents: a real photo for the front, the test-mode sample for the back.
+    assert.equal(ok(await api.get('/auth/settings')).testMode, true);
+    ok(await as(api, t.laila).post('/me/documents/national_id_front').attach('file', PNG, { filename: 'id.png', contentType: 'image/png' }), 201);
+    ok(await as(api, t.laila).post('/me/documents/national_id_back/sample'), 201);
     assert.deepEqual(ok(await as(api, t.laila).get('/me')).missingDocuments, []);
+    assert.equal(code(await as(api, t.laila).post('/me/documents/driver_license/sample')), 'INVALID_DOC_TYPE', 'only the documents of your role');
+    config.isProduction = true;
+    assert.equal(code(await as(api, t.laila).post('/me/documents/national_id_back/sample')), 'SAMPLES_DISABLED', 'never on a production server');
+    assert.equal(ok(await api.get('/auth/settings')).testMode, false);
+    config.isProduction = false;
 
     // A6 forgot password (Omar) signs other devices out
     const omarOld = t.omar;

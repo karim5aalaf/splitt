@@ -144,7 +144,7 @@ const st = StyleSheet.create({
     backgroundColor: '#FAFCFE', paddingHorizontal: 14, minHeight: 52,
   },
   icon: { fontSize: 16, color: colors.primary, fontWeight: '700' },
-  input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 12, outlineWidth: 0 },
+  input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 12, outlineWidth: 0, outlineColor: 'transparent' },
   clear: { fontSize: 22, color: colors.muted, paddingHorizontal: 4 },
   list: { marginTop: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 16, boxShadow: '0 8px 24px rgba(13, 40, 80, 0.12)', backgroundColor: '#fff', overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, minHeight: 48 },

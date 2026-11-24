@@ -27,6 +27,7 @@ import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
 import { reportError } from './lib/alerts.js';
 import { decrypt, encrypt, sniffType } from './lib/fileCrypto.js';
+import { SAMPLE_DOC_NAMES, samplePdf } from './lib/sampleDocument.js';
 import { createLimiter, resetAllLimiters } from './lib/rateLimit.js';
 
 // ---------- middleware ----------
@@ -144,7 +145,12 @@ export function createApp() {
   app.post('/auth/phone-code', async (req, res) => res.json(await phoneCodes.requestCode(req.body, { ip: clientIp(req) })));
   app.post('/auth/phone-code/verify', limitAuth, (req, res) => res.json(phoneCodes.verifyRegistrationCode(req.body)));
   app.post('/auth/reset-password', limitAuth, (req, res) => res.json(auth.resetPassword(req.body)));
-  app.get('/auth/settings', (_req, res) => res.json({ phoneVerificationRequired: config.requirePhoneVerification, paymentsEnabled: config.paymentProvider !== 'disabled' }));
+  app.get('/auth/settings', (_req, res) => res.json({
+    phoneVerificationRequired: config.requirePhoneVerification,
+    paymentsEnabled: config.paymentProvider !== 'disabled',
+    // Test servers offer shortcuts such as sample ID documents; production never does.
+    testMode: !config.isProduction,
+  }));
   app.get('/areas/nearest', (req, res) => res.json(nearestArea(Number(req.query.lat), Number(req.query.lng))));
   app.get('/checkpoints/:id/photo', (req, res) => {
     const c = admin.getCheckpointPhoto(id(req));
@@ -177,24 +183,34 @@ export function createApp() {
   const DOC_TYPES = { passenger: ['national_id_front', 'national_id_back', 'selfie'], driver: ['national_id_front', 'national_id_back', 'driver_license', 'vehicle_license', 'selfie'], admin: [] };
   const checkDocType = (req, _res, next) => (DOC_TYPES[req.user.role].includes(req.params.type)
     ? next() : next(new AppError(400, 'INVALID_DOC_TYPE', 'Unknown document type.')));
-  me.post('/me/documents/:type', checkDocType, docUpload.single('file'), (req, res) => {
-    if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'Choose a file to upload.');
+  /** Encrypts and stores an identity document, replacing the previous one of the same type. */
+  const storeDocument = (user, docType, buffer) => {
     // Trust the file's real content, not the name or MIME type the phone sent.
-    const type = sniffType(req.file.buffer);
+    const type = sniffType(buffer);
     if (!type) throw new AppError(400, 'INVALID_FILE', 'Upload a JPG, PNG, WEBP or PDF file.');
-    const previous = one('SELECT file_name FROM user_documents WHERE user_id = ? AND doc_type = ?', req.user.id, req.params.type);
-    const fileName = `${req.user.id}-${req.params.type}-${Date.now()}.${DOC_EXT[type]}.enc`;
+    const previous = one('SELECT file_name FROM user_documents WHERE user_id = ? AND doc_type = ?', user.id, docType);
+    const fileName = `${user.id}-${docType}-${Date.now()}.${DOC_EXT[type]}.enc`;
     fs.mkdirSync(config.uploadDir, { recursive: true });
-    fs.writeFileSync(path.join(config.uploadDir, fileName), encrypt(req.file.buffer), { mode: 0o600 });
+    fs.writeFileSync(path.join(config.uploadDir, fileName), encrypt(buffer), { mode: 0o600 });
     let profile;
     try {
-      profile = auth.saveDocument(req.user, req.params.type, fileName, type);
+      profile = auth.saveDocument(user, docType, fileName, type);
     } catch (e) {
       fs.rmSync(path.join(config.uploadDir, fileName), { force: true });
       throw e;
     }
     if (previous && previous.file_name !== fileName) fs.rmSync(path.join(config.uploadDir, path.basename(previous.file_name)), { force: true });
-    res.status(201).json(profile);
+    return profile;
+  };
+  me.post('/me/documents/:type', checkDocType, docUpload.single('file'), (req, res) => {
+    if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'Choose a file to upload.');
+    res.status(201).json(storeDocument(req.user, req.params.type, req.file.buffer));
+  });
+  // Test servers only: attach a document clearly marked "Not a real document", so sign-up and
+  // admin review can be tried without real ID photos. Refused in production.
+  me.post('/me/documents/:type/sample', checkDocType, (req, res) => {
+    if (config.isProduction) throw new AppError(403, 'SAMPLES_DISABLED', 'Sample documents are only available on test servers.');
+    res.status(201).json(storeDocument(req.user, req.params.type, samplePdf(SAMPLE_DOC_NAMES[req.params.type] ?? req.params.type)));
   });
   me.post('/me/push-token', (req, res) => {
     if (!notifications.isExpoPushToken(req.body?.token)) throw new AppError(400, 'TOKEN_REQUIRED', 'Push token required.');

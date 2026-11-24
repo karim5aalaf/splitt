@@ -53,8 +53,13 @@ export const tokenStore = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public details?: unknown) {
     super(message);
+  }
+  /** For VALIDATION_ERROR: the first form field the server rejected (e.g. "email"). */
+  get field(): string | null {
+    const first = Array.isArray(this.details) ? (this.details[0] as { path?: unknown[] } | undefined) : undefined;
+    return first?.path?.length ? String(first.path[0]) : null;
   }
 }
 
@@ -92,7 +97,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   if (!res.ok) {
     if (res.status === 401 && authToken) onUnauthorized?.();
     if (res.status === 403 && data?.error?.code === 'LEGAL_ACCEPTANCE_REQUIRED') onLegalRequired?.();
-    throw new ApiError(res.status, data?.error?.code ?? 'ERROR', data?.error?.message ?? `Request failed (${res.status}).`);
+    throw new ApiError(res.status, data?.error?.code ?? 'ERROR', data?.error?.message ?? `Request failed (${res.status}).`, data?.error?.details);
   }
   return data as T;
 }

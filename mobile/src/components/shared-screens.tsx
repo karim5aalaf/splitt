@@ -71,13 +71,80 @@ async function pickAndUpload(path: string, name: string): Promise<boolean> {
 }
 export { pickAndUpload };
 
-export function VerificationBanner({ user }: { user: Profile }) {
+// ---------- server settings (cached) ----------
+type ServerSettings = { phoneVerificationRequired: boolean; paymentsEnabled: boolean; testMode: boolean };
+let settingsCache: Promise<ServerSettings> | null = null;
+/** Settings the server shares before sign-in (e.g. whether this is a test server). */
+export function useServerSettings() {
+  const [s, setS] = useState<ServerSettings | null>(null);
+  useEffect(() => {
+    settingsCache ??= api.get<ServerSettings>('/auth/settings').catch((e) => { settingsCache = null; throw e; });
+    settingsCache.then(setS).catch(() => {});
+  }, []);
+  return s;
+}
+
+export const REQUIRED_DOCS: Record<Role, string[]> = {
+  passenger: ['national_id_front', 'national_id_back'],
+  driver: ['national_id_front', 'national_id_back', 'driver_license', 'vehicle_license'],
+  admin: [],
+};
+
+/**
+ * The ID documents a user must upload, each with Upload / Replace. On test servers each missing
+ * document also offers "Use a sample", which attaches a file marked "Not a real document".
+ */
+export function IdDocuments({ user }: { user: Profile }) {
+  const { refreshUser } = useSession();
+  const settings = useServerSettings();
+  const uploaded = new Set(user.documents.map((d) => d.type));
+  const docs = REQUIRED_DOCS[user.role];
+  return (
+    <>
+      {docs.map((d, i) => {
+        const has = uploaded.has(d);
+        return (
+          <View key={d} style={[{ paddingVertical: 10 }, i > 0 && { borderTopWidth: 1, borderTopColor: colors.line }]}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Row style={{ flex: 1, gap: 10 }}>
+                <IconBubble name={has ? 'check' : 'shield'} size={34} tint={has ? colors.good : colors.primary} bg={has ? colors.goodSoft : colors.primarySoft} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{t(DOC_LABELS[d])}</Text>
+                  <Muted>{has ? t('Uploaded') : t('Required')}</Muted>
+                </View>
+              </Row>
+              <Button small variant={has ? 'ghost' : 'primary'} title={has ? t('Replace') : t('Upload')}
+                onPress={async () => {
+                  try {
+                    if (await pickAndUpload(`/me/documents/${d}`, d)) { await refreshUser(); notifyUser(t('Uploaded'), t('{doc} saved.', { doc: t(DOC_LABELS[d]) })); }
+                  } catch (e) { notifyUser(t('Upload failed'), errorMessage(e)); }
+                }} />
+            </Row>
+            {settings?.testMode && !has ? (
+              <Button small variant="ghost" title={t('Test mode: use a sample instead')} style={{ alignSelf: 'flex-end', marginTop: 2 }}
+                onPress={async () => {
+                  try { await api.post(`/me/documents/${d}/sample`); await refreshUser(); } catch (e) { notifyUser(t('Upload failed'), errorMessage(e)); }
+                }} />
+            ) : null}
+          </View>
+        );
+      })}
+      {settings?.testMode && docs.some((d) => !uploaded.has(d)) ? (
+        <Muted style={{ fontSize: 12, marginTop: 4 }}>{t('Test server only: a sample is a file marked "Not a real document", so you can try the admin review without real photos.')}</Muted>
+      ) : null}
+    </>
+  );
+}
+
+export function VerificationBanner({ user, onProfile = false }: { user: Profile; onProfile?: boolean }) {
   if (user.verificationStatus === 'approved') return null;
+  // "Upload now" leads to the Documents card on the profile (not shown when already there).
+  const goUpload = onProfile ? undefined : <Button small title={t('Upload now')} onPress={() => router.push(`/${user.role}/profile` as never)} />;
   if (user.verificationStatus === 'rejected') {
-    return <Banner tone="bad" title={t('Verification not approved')}>{user.verificationNote ?? t('Please re-upload your documents from your profile.')}</Banner>;
+    return <Banner tone="bad" title={t('Verification not approved')} action={goUpload}>{user.verificationNote ?? t('Please re-upload your documents from your profile.')}</Banner>;
   }
   return (
-    <Banner tone="warn" title={t('Account under review')}>
+    <Banner tone="warn" title={t('Account under review')} action={user.missingDocuments.length ? goUpload : undefined}>
       {user.missingDocuments.length
         ? t('Upload {docs} from your profile so we can verify you.', { docs: user.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep()) })
         : user.role === 'driver' ? t('We are reviewing your documents. You will see ride requests once approved.') : t('We are reviewing your ID. You can book rides once approved.')}
@@ -136,10 +203,6 @@ export function LanguagePicker() {
 export function ProfileScreen() {
   const { user, signOut, refreshUser } = useSession();
   if (!user) return null;
-  const requiredDocs = user.role === 'driver'
-    ? ['national_id_front', 'national_id_back', 'driver_license', 'vehicle_license']
-    : ['national_id_front', 'national_id_back'];
-  const uploaded = new Set(user.documents.map((d) => d.type));
   const statusTone = user.verificationStatus === 'approved' ? 'good' : user.verificationStatus === 'rejected' ? 'bad' : 'warn';
 
   return (
@@ -150,7 +213,14 @@ export function ProfileScreen() {
         <Badge label={user.verificationStatus === 'approved' ? t('Verified') : user.verificationStatus === 'rejected' ? t('Rejected') : t('Pending review')} tone={statusTone} />
       </Row>
       {user.reputation ? <Muted style={{ marginBottom: 12 }}>{reputationText(user.reputation)} · {t('{n} completed rides', { n: user.reputation.completedRides })}</Muted> : null}
-      <VerificationBanner user={user} />
+      <VerificationBanner user={user} onProfile />
+      {user.role !== 'admin' && user.missingDocuments.length ? (
+        // Missing documents come first on the profile, so they're impossible to miss.
+        <Card>
+          <SectionTitle>{t('Documents')}</SectionTitle>
+          <IdDocuments user={user} />
+        </Card>
+      ) : null}
       <DebtBanner user={user} />
       <Card>
         <SectionTitle>{t('Language')}</SectionTitle>
@@ -183,23 +253,10 @@ export function ProfileScreen() {
           <InfoRow label={t('Service areas')} value={user.driver.serviceAreas.map((a) => a.name).join(listSep())} />
         </Card>
       ) : null}
-      {user.role !== 'admin' ? (
+      {user.role !== 'admin' && !user.missingDocuments.length ? (
         <Card>
           <SectionTitle>{t('Documents')}</SectionTitle>
-          {requiredDocs.map((d) => (
-            <Row key={d} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, color: colors.text }}>{t(DOC_LABELS[d])}</Text>
-                <Muted>{uploaded.has(d) ? t('Uploaded') : t('Required')}</Muted>
-              </View>
-              <Button small variant={uploaded.has(d) ? 'ghost' : 'secondary'} title={uploaded.has(d) ? t('Replace') : t('Upload')}
-                onPress={async () => {
-                  try {
-                    if (await pickAndUpload(`/me/documents/${d}`, d)) { await refreshUser(); notifyUser(t('Uploaded'), t('{doc} saved.', { doc: t(DOC_LABELS[d]) })); }
-                  } catch (e) { notifyUser(t('Upload failed'), errorMessage(e)); }
-                }} />
-            </Row>
-          ))}
+          <IdDocuments user={user} />
         </Card>
       ) : null}
       <LegalCard user={user} />

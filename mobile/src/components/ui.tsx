@@ -342,7 +342,7 @@ const s = StyleSheet.create({
   btnText: { fontSize: 16, fontWeight: '700' },
   label: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 7 },
   // outlineWidth 0: the teal focus ring replaces the browser's own outline on the web.
-  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, backgroundColor: '#FAFCFE', color: colors.text, outlineWidth: 0 },
+  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, backgroundColor: '#FAFCFE', color: colors.text, outlineWidth: 0, outlineColor: 'transparent' },
   inputFocused: { borderColor: colors.primary, backgroundColor: '#fff', boxShadow: '0 0 0 4px rgba(11, 107, 219, 0.14)' },
   hint: { fontSize: 12, color: colors.muted, marginTop: 5 },
   errorText: { fontSize: 12, color: colors.danger, marginTop: 5 },
