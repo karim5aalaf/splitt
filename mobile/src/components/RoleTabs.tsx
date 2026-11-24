@@ -1,13 +1,14 @@
 import { Redirect, Stack } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
-import { colors, TabGlyph } from './ui';
+import { colors, TabIcon } from './ui';
+import type { IconName } from './Icon';
 import { t } from '../lib/i18n';
 import { LegalUpdateScreen } from './legal';
 import { useSession } from '../lib/session';
 import type { Role } from '../lib/types';
 
-export interface TabDef { name: string; title: string; glyph: string; badge?: 'unread' }
+export interface TabDef { name: string; title: string; icon: IconName; badge?: 'unread' }
 
 /**
  * Redirects away from a role's section when signed out or signed in with another role.
@@ -23,7 +24,8 @@ function useRoleRedirect(role: Role) {
 const headerOptions = {
   headerStyle: { backgroundColor: colors.bg },
   headerShadowVisible: false,
-  headerTitleStyle: { fontWeight: '800' as const, color: colors.text },
+  headerTitleAlign: 'left' as const,
+  headerTitleStyle: { fontWeight: '800' as const, color: colors.text, fontSize: 20 },
 };
 
 /** Role section: a stack holding the tab bar plus detail screens (e.g. ride details). */
@@ -51,8 +53,12 @@ export function RoleTabs({ role, tabs, guard }: { role: Role; tabs: TabDef[]; gu
       screenOptions={{
         ...headerOptions,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: '#7A8984',
+        tabBarInactiveTintColor: colors.faint,
+        tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, height: 66, paddingTop: 6, paddingBottom: 8, boxShadow: '0 -4px 20px rgba(15, 31, 27, 0.06)' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarBadgeStyle: { backgroundColor: colors.accent, color: '#fff', fontWeight: '800', fontSize: 11 },
         sceneStyle: { backgroundColor: colors.bg },
+        animation: 'fade',
       }}
     >
       {tabs.map((tab) => (
@@ -61,7 +67,7 @@ export function RoleTabs({ role, tabs, guard }: { role: Role; tabs: TabDef[]; gu
           name={tab.name}
           options={{
             title: t(tab.title),
-            tabBarIcon: ({ color }) => <TabGlyph glyph={tab.glyph} color={color} />,
+            tabBarIcon: ({ color, focused }) => <TabIcon name={tab.icon} color={color} focused={focused} />,
             tabBarBadge: tab.badge === 'unread' && unread > 0 ? unread : undefined,
           }}
         />

@@ -16,7 +16,7 @@ export default function AdminRides() {
         options={[{ value: 'all' as const, label: t('All') }, ...(Object.keys(RIDE_STATUS) as RideStatus[]).map((k) => ({ value: k, label: t(RIDE_STATUS[k].label) }))]} />
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty title={t('No rides')} /> : null}
+      {data && data.length === 0 ? <Empty icon="route" title={t('No rides')} /> : null}
       {data?.map((r) => (
         <Card key={r.id}>
           <Row style={{ justifyContent: 'space-between' }}>

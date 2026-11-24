@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Icon } from './Icon';
 import { api, errorMessage } from '../lib/api';
 import { getLang, isRTL, t } from '../lib/i18n';
 import { colors } from './ui';
@@ -99,7 +100,7 @@ export function PlaceSearch<P extends 'destination' | 'pickup'>({ purpose, place
   return (
     <View style={{ marginBottom: 8 }}>
       <View style={st.box}>
-        <Text style={st.icon} accessibilityElementsHidden importantForAccessibility="no">{purpose === 'destination' ? '◎' : '●'}</Text>
+        <Icon name={purpose === 'destination' ? 'flag' : 'pin'} size={19} color={colors.primary} />
         <TextInput
           value={q} onChangeText={setQ} placeholder={placeholder} placeholderTextColor={colors.muted}
           style={[st.input, { textAlign: isRTL() ? 'right' : 'left' }]} autoFocus={autoFocus} autoCorrect={false}
@@ -120,7 +121,7 @@ export function PlaceSearch<P extends 'destination' | 'pickup'>({ purpose, place
               <Pressable key={key} onPress={() => choose(s)} disabled={choosing != null} accessibilityRole="button"
                 accessibilityLabel={[s.title, s.subtitle].filter(Boolean).join(', ')}
                 style={({ pressed }) => [st.item, i > 0 && st.divider, pressed && { backgroundColor: colors.primarySoft }]}>
-                <Text style={st.pin} accessibilityElementsHidden importantForAccessibility="no">{s.source === 'splitt' ? '★' : '⌖'}</Text>
+                <Icon name={s.source === 'splitt' ? 'sparkle' : 'pin'} size={18} color={s.source === 'splitt' ? colors.accent : colors.muted} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.title} numberOfLines={1}>{s.title}</Text>
                   {s.subtitle ? <Text style={st.sub} numberOfLines={1}>{s.subtitle}</Text> : null}
@@ -139,13 +140,13 @@ export function PlaceSearch<P extends 'destination' | 'pickup'>({ purpose, place
 
 const st = StyleSheet.create({
   box: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12,
-    backgroundColor: '#fff', paddingHorizontal: 12, minHeight: 50,
+    flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderColor: colors.border, borderRadius: 14,
+    backgroundColor: '#FAFCFB', paddingHorizontal: 14, minHeight: 52,
   },
   icon: { fontSize: 16, color: colors.primary, fontWeight: '700' },
-  input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 12 },
+  input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 12, outlineWidth: 0 },
   clear: { fontSize: 22, color: colors.muted, paddingHorizontal: 4 },
-  list: { marginTop: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#fff', overflow: 'hidden' },
+  list: { marginTop: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 16, boxShadow: '0 8px 24px rgba(15, 31, 27, 0.10)', backgroundColor: '#fff', overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, minHeight: 48 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   pin: { width: 18, textAlign: 'center', color: colors.muted, fontSize: 15 },

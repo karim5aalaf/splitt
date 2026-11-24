@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Icon } from '../../../components/Icon';
+import { PressableScale } from '../../../components/motion';
 import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
-import { Badge, Banner, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
+import { Badge, Button, Card, colors, confirm, Empty, ErrorState, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, tracking } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { egp, num, prettyDate, prettyTime, REQUEST_STATUS, RIDE_STATUS, WEEKDAYS } from '../../../lib/format';
 import { t, listSep } from '../../../lib/i18n';
@@ -17,8 +19,16 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
         <Badge label={t(st.label)} tone={st.tone} />
         <Muted>{prettyDate(r.travelDate)}</Muted>
       </Row>
-      <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.destination.name}</Text>
-      <Muted>{prettyTime(r.departureTime)} · {t('from {area}', { area: r.area.name })}</Muted>
+      <Row style={{ marginTop: 12, gap: 12 }}>
+        <IconBubble name="flag" size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{r.destination.name}</Text>
+          <Row style={{ gap: 5, marginTop: 2 }}>
+            <Icon name="clock" size={14} color={colors.muted} />
+            <Muted>{prettyTime(r.departureTime)} · {t('from {area}', { area: r.area.name })}</Muted>
+          </Row>
+        </View>
+      </Row>
       <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
         {r.flexMinutes ? <Badge label={t('±{n} min', { n: num(r.flexMinutes) })} tone="neutral" /> : null}
         {r.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
@@ -91,15 +101,21 @@ export default function MyTrips() {
       <VerificationBanner user={user} />
       <DebtBanner user={user} />
       {user.verificationStatus === 'approved' && tomorrow && user.walletBalance >= 0 ? (
-        <Banner tone="info" title={t('Booking is open for {date}', { date: prettyDate(tomorrow) })}
-          action={<Button small title={t('Book a shared ride')} onPress={() => router.push('/passenger/book')} />}>
-          {t("Rides are booked the day before. Same-day bookings aren't possible.")}
-        </Banner>
+        <View style={st.hero}>
+          <View style={st.heroGlow} />
+          <Text style={st.heroHi}>{t('Hi {name}', { name: user.fullName.split(' ')[0] })}</Text>
+          <Text style={[st.heroTitle, tracking(-0.3)]}>{t('Booking is open for {date}', { date: prettyDate(tomorrow) })}</Text>
+          <Text style={st.heroBody}>{t("Rides are booked the day before. Same-day bookings aren't possible.")}</Text>
+          <PressableScale onPress={() => router.push('/passenger/book')} style={st.heroBtn} accessibilityRole="button">
+            <Icon name="plus" size={19} color={colors.primaryDark} />
+            <Text style={st.heroBtnText}>{t('Book a shared ride')}</Text>
+          </PressableScale>
+        </View>
       ) : null}
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
       {data && reqs.length === 0 && data.recurring.length === 0
-        ? <Empty title={t('No trips yet')} body={t("Book tomorrow's trip and we'll show you passengers going the same way.")} /> : null}
+        ? <Empty icon="car" title={t('No trips yet')} body={t("Book tomorrow's trip and we'll show you passengers going the same way.")} /> : null}
       {active.length > 0 ? <SectionTitle>{t('Upcoming')}</SectionTitle> : null}
       {active.map((r) => <RequestCard key={r.id} r={r} onChanged={reload} />)}
       {data?.recurring.length ? <SectionTitle>{t('Repeating rides')}</SectionTitle> : null}
@@ -109,3 +125,13 @@ export default function MyTrips() {
     </Screen>
   );
 }
+
+const st = StyleSheet.create({
+  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18, overflow: 'hidden', boxShadow: '0 12px 30px rgba(15, 118, 110, 0.30)' },
+  heroGlow: { position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: colors.accent, opacity: 0.22, top: -60, end: -50 },
+  heroHi: { color: '#CDEDE8', fontSize: 14, fontWeight: '700' },
+  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 4 },
+  heroBody: { color: '#D7F0EC', fontSize: 14, lineHeight: 20, marginTop: 6 },
+  heroBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 14, minHeight: 48, marginTop: 16 },
+  heroBtnText: { color: colors.primaryDark, fontSize: 16, fontWeight: '800' },
+});

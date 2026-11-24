@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, kv, setAuthToken, setLegalRequiredHandler, setUnauthorizedHandler, tokenStore } from './api';
-import { applyLanguage, type Lang } from './i18n';
+import { applyLanguage, type Lang, withLanguageTransition } from './i18n';
 import { registerForPush, unregisterPush } from './push';
 import type { Meta, Profile } from './types';
 
@@ -76,10 +76,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const setLanguage = useCallback(async (l: Lang) => {
     await kv.set(LANG_KEY, l);
-    if (user) {
-      try { setUser(await api.patch<Profile>('/me', { language: l })); } catch { /* applied locally anyway */ }
-    }
-    return switchLang(l);
+    if (user) void api.patch<Profile>('/me', { language: l }).then(setUser).catch(() => { /* applied locally anyway */ });
+    // Switch behind a short fade (see withLanguageTransition); the account is updated in the background.
+    return new Promise<boolean>((resolve) => withLanguageTransition(() => resolve(switchLang(l))));
   }, [user, switchLang]);
 
   useEffect(() => {

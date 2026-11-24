@@ -6,12 +6,12 @@ export default function PassengerTabs() {
     <RoleTabs
       role="passenger"
       tabs={[
-        { name: 'index', title: 'My trips', glyph: '◷' },
-        { name: 'book', title: 'Book', glyph: '＋' },
-        { name: 'find', title: 'Find rides', glyph: '⌕' },
-        { name: 'requests', title: 'Requests', glyph: '⇄' },
-        { name: 'alerts', title: 'Alerts', glyph: '◉', badge: 'unread' },
-        { name: 'profile', title: 'Profile', glyph: '◯' },
+        { name: 'index', title: 'My trips', icon: 'calendar' },
+        { name: 'book', title: 'Book', icon: 'plus' },
+        { name: 'find', title: 'Find rides', icon: 'search' },
+        { name: 'requests', title: 'Requests', icon: 'swap' },
+        { name: 'alerts', title: 'Alerts', icon: 'bell', badge: 'unread' },
+        { name: 'profile', title: 'Profile', icon: 'user' },
       ]}
     />
   );

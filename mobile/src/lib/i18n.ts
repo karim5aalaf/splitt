@@ -32,6 +32,15 @@ export const ltr = (s: string) => `⁦${s}⁩`;
 export const arrow = () => (current === 'ar' ? '←' : '→');
 
 /**
+ * The root layout registers a transition here: it fades the app out, calls `apply` (language and
+ * direction change while nothing is visible), then fades back in, so switching never "jumps".
+ */
+type Animator = (apply: () => void) => void;
+let animator: Animator | null = null;
+export const setLanguageAnimator = (fn: Animator | null) => { animator = fn; };
+export const withLanguageTransition = (apply: () => void) => (animator ? animator(apply) : apply());
+
+/**
  * Applies a language. Returns true when a native app must restart to flip the layout direction
  * (React Native only applies I18nManager.forceRTL after a reload; the web flips immediately).
  */
@@ -42,6 +51,14 @@ export function applyLanguage(lang: Lang): boolean {
     if (typeof document !== 'undefined') {
       document.documentElement.dir = rtl ? 'rtl' : 'ltr';
       document.documentElement.lang = lang;
+      // The header's back arrow is an image; point it the other way in right-to-left pages
+      // (phones flip it themselves).
+      if (!document.getElementById('splitt-rtl')) {
+        const style = document.createElement('style');
+        style.id = 'splitt-rtl';
+        style.textContent = 'html[dir="rtl"] div:has(> img[src*="back-icon"]) { transform: scaleX(-1); }';
+        document.head.appendChild(style);
+      }
     }
     return false;
   }

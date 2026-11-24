@@ -49,7 +49,7 @@ export default function FindRides() {
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
       {data && data.length === 0 ? (
-        <Empty title={t('No rides to join yet')} body={t('Post your own request — others in your area will be able to join you.')}
+        <Empty icon="search" title={t('No rides to join yet')} body={t('Post your own request — others in your area will be able to join you.')}
           action={<Button title={t('Book a ride')} onPress={() => router.push('/passenger/book')} />} />
       ) : null}
       {data?.map((item) => <FeedCard key={item.id} item={item} myRequestId={requestId} onSent={reload} />)}

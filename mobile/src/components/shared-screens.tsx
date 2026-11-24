@@ -1,14 +1,16 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import React from 'react';
-import { Platform, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Platform, Pressable, Text, View } from 'react-native';
 import { api, errorMessage } from '../lib/api';
 import { DOC_LABELS, egp, genderLabel, reputationText, timeAgo } from '../lib/format';
-import { t, listSep } from '../lib/i18n';
+import { type Lang, t, listSep } from '../lib/i18n';
+import { Icon } from './Icon';
+import { useToggleAnim } from './motion';
 import { routeForNotification } from '../lib/push';
 import { useLoader, useSession } from '../lib/session';
 import type { NotificationItem, Profile, Role } from '../lib/types';
-import { Badge, Banner, Button, Card, Chips, colors, Empty, ErrorState, H1, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from './ui';
+import { Badge, Banner, Button, Card, Chips, colors, Empty, ErrorState, H1, IconBubble, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from './ui';
 import { LegalCard } from './legal';
 
 export function NotificationsScreen({ role }: { role: Role }) {
@@ -33,14 +35,20 @@ export function NotificationsScreen({ role }: { role: Role }) {
       </Row>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.items.length === 0 ? <Empty title={t('No notifications yet')} body={t('Matching requests, driver updates and ride changes will appear here.')} /> : null}
+      {data && data.items.length === 0 ? <Empty icon="bell" title={t('No notifications yet')} body={t('Matching requests, driver updates and ride changes will appear here.')} /> : null}
       {data?.items.map((n) => (
-        <Card key={n.id} onPress={() => open(n)} style={!n.read ? { borderColor: colors.primary, backgroundColor: '#F6FBFA' } : undefined}>
-          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Text style={{ fontSize: 15, fontWeight: n.read ? '600' : '800', color: colors.text, flex: 1 }}>{n.title}</Text>
-            <Muted>{timeAgo(n.createdAt)}</Muted>
+        <Card key={n.id} onPress={() => open(n)} style={!n.read ? { borderColor: '#BFE5DF', backgroundColor: '#F5FBFA' } : undefined}>
+          <Row style={{ alignItems: 'flex-start', gap: 12 }}>
+            <IconBubble name="bell" size={36} tint={n.read ? colors.faint : colors.primary} bg={n.read ? '#EEF2F0' : colors.primarySoft} />
+            <View style={{ flex: 1 }}>
+              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <Text style={{ fontSize: 15, fontWeight: n.read ? '600' : '800', color: colors.text, flex: 1 }}>{n.title}</Text>
+                <Muted style={{ fontSize: 12 }}>{timeAgo(n.createdAt)}</Muted>
+              </Row>
+              <Muted style={{ marginTop: 3 }}>{n.body}</Muted>
+            </View>
+            {!n.read ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, marginTop: 6 }} /> : null}
           </Row>
-          <Muted style={{ marginTop: 4 }}>{n.body}</Muted>
         </Card>
       ))}
     </Screen>
@@ -88,13 +96,40 @@ export function DebtBanner({ user }: { user: Profile }) {
   );
 }
 
+function LangOption({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const a = useToggleAnim(on, 220);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} style={{ flex: 1 }}>
+      <Animated.View style={{
+        paddingVertical: 9, borderRadius: 999, alignItems: 'center',
+        backgroundColor: a.interpolate({ inputRange: [0, 1], outputRange: ['rgba(255,255,255,0)', 'rgba(255,255,255,1)'] }),
+        boxShadow: on ? '0 1px 3px rgba(15,31,27,0.12)' : undefined,
+      }}>
+        <Text style={{ fontSize: 14, fontWeight: '700', color: on ? colors.primaryDark : colors.muted }}>{label}</Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** English / العربية switch. The choice lights up at once; the app then fades into the new language. */
 export function LanguagePicker() {
   const { lang, setLanguage } = useSession();
+  const [pending, setPending] = useState<Lang>(lang);
+  useEffect(() => setPending(lang), [lang]);
+  const choose = async (l: Lang) => {
+    if (l === pending) return;
+    setPending(l);
+    const restart = await setLanguage(l);
+    if (restart) notifyUser(l === 'ar' ? 'أعد تشغيل التطبيق' : 'Restart the app', l === 'ar' ? 'أغلق التطبيق وافتحه مرة أخرى لتطبيق اتجاه الكتابة من اليمين إلى اليسار.' : 'Close and reopen the app to switch the layout direction.');
+  };
   return (
-    <Chips value={lang} onChange={async (l) => {
-      const restart = await setLanguage(l);
-      if (restart) notifyUser(l === 'ar' ? 'أعد تشغيل التطبيق' : 'Restart the app', l === 'ar' ? 'أغلق التطبيق وافتحه مرة أخرى لتطبيق اتجاه الكتابة من اليمين إلى اليسار.' : 'Close and reopen the app to switch the layout direction.');
-    }} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }]} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+      <Icon name="globe" size={18} color={colors.muted} />
+      <View style={{ flexDirection: 'row', backgroundColor: '#E8EEEC', borderRadius: 999, padding: 3, width: 220 }}>
+        <LangOption label="English" on={pending === 'en'} onPress={() => choose('en')} />
+        <LangOption label="العربية" on={pending === 'ar'} onPress={() => choose('ar')} />
+      </View>
+    </View>
   );
 }
 

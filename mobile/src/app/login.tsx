@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
+import { View } from 'react-native';
+import { LogoMark } from '../components/Logo';
 import { api, errorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -40,9 +42,10 @@ export default function Login() {
 
   return (
     <Screen>
+      <View style={{ paddingTop: 8, marginBottom: 14 }}><LogoMark size={52} /></View>
       <H1>{t('Welcome back')}</H1>
       <Muted>{t('Sign in with your mobile number.')}</Muted>
-      <Gap h={20} />
+      <Gap h={22} />
       {error ? <Banner tone="bad" title={t('Sign-in failed')}>{error}</Banner> : null}
       {twoFactor ? (
         <>
@@ -57,7 +60,7 @@ export default function Login() {
         <>
           <Field label={t('Mobile number')} placeholder="01012345678" keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone} />
           <Field label={t('Password')} secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} onSubmitEditing={submit} />
-          <Button title={busy ? t('Signing in…') : t('Sign in')} onPress={submit} disabled={!phone || !password || busy} />
+          <Button icon="arrow" title={busy ? t('Signing in…') : t('Sign in')} onPress={submit} disabled={!phone || !password || busy} />
           <Gap h={8} />
           <Button variant="ghost" title={t('Forgot password?')}
             onPress={() => router.push({ pathname: '/forgot-password', params: phone.trim() ? { phone: phone.trim() } : {} })} />

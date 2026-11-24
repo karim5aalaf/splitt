@@ -37,7 +37,7 @@ export default function DriverRides() {
     <Screen refreshing={loading} onRefresh={reload}>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty title={t('No rides yet')} body={t('Rides you accept will appear here.')} /> : null}
+      {data && data.length === 0 ? <Empty icon="route" title={t('No rides yet')} body={t('Rides you accept will appear here.')} /> : null}
       {active.length ? <SectionTitle>{t('Upcoming & active')}</SectionTitle> : null}
       {active.map((r) => <Item key={r.id} r={r} />)}
       {past.length ? <SectionTitle>{t('History')}</SectionTitle> : null}

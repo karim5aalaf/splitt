@@ -40,7 +40,7 @@ export default function DriverRequests() {
       <Muted style={{ marginBottom: 10 }}>{t('Confirmed passenger pairs in your service areas. Every ride has exactly 2 passengers going to the same destination.')}</Muted>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty title={t('No ride requests right now')} body={t("New shared rides appear here as passengers are matched. We'll notify you.")} /> : null}
+      {data && data.length === 0 ? <Empty icon="car" title={t('No ride requests right now')} body={t("New shared rides appear here as passengers are matched. We'll notify you.")} /> : null}
       {data?.map((r) => (
         <Card key={r.id}>
           <Row style={{ justifyContent: 'space-between' }}>

@@ -34,7 +34,7 @@ export default function DriverEarnings() {
           </Card>
           <Muted style={{ marginBottom: 8 }}>{t('Splitt charges a fixed {fee} per completed ride — never a percentage. You keep the rest.', { fee: egp(data.feePerRide) })}</Muted>
           <SectionTitle>{t('Completed rides')}</SectionTitle>
-          {data.rides.length === 0 ? <Empty title={t('No completed rides yet')} /> : null}
+          {data.rides.length === 0 ? <Empty icon="cash" title={t('No completed rides yet')} /> : null}
           {data.rides.map((r) => (
             <Card key={r.rideId}>
               <Row style={{ justifyContent: 'space-between' }}>

@@ -66,7 +66,7 @@ export default function Requests() {
     <Screen refreshing={loading} onRefresh={reload}>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty title={t('No join requests')} body={t('When someone asks to share your ride — or you ask to join theirs — it shows up here.')} /> : null}
+      {data && data.length === 0 ? <Empty icon="swap" title={t('No join requests')} body={t('When someone asks to share your ride — or you ask to join theirs — it shows up here.')} /> : null}
       {incoming.length ? <SectionTitle>{t('Received')}</SectionTitle> : null}
       {incoming.map((j) => <Item key={j.id} j={j} />)}
       {outgoing.length ? <SectionTitle>{t('Sent')}</SectionTitle> : null}

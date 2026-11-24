@@ -6,11 +6,11 @@ export default function DriverTabs() {
     <RoleTabs
       role="driver"
       tabs={[
-        { name: 'index', title: 'Ride requests', glyph: '⌕' },
-        { name: 'rides', title: 'My rides', glyph: '◷' },
-        { name: 'earnings', title: 'Earnings', glyph: '£' },
-        { name: 'alerts', title: 'Alerts', glyph: '◉', badge: 'unread' },
-        { name: 'profile', title: 'Profile', glyph: '◯' },
+        { name: 'index', title: 'Ride requests', icon: 'search' },
+        { name: 'rides', title: 'My rides', icon: 'car' },
+        { name: 'earnings', title: 'Earnings', icon: 'cash' },
+        { name: 'alerts', title: 'Alerts', icon: 'bell', badge: 'unread' },
+        { name: 'profile', title: 'Profile', icon: 'user' },
       ]}
     />
   );

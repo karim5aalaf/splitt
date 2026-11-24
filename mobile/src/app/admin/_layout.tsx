@@ -7,10 +7,10 @@ export default function AdminLayout() {
       role="admin"
       guard
       tabs={[
-        { name: 'index', title: 'Overview', glyph: '▦' },
-        { name: 'people', title: 'Verification', glyph: '✓' },
-        { name: 'places', title: 'Checkpoints', glyph: '⌖' },
-        { name: 'rides', title: 'Rides', glyph: '◷' },
+        { name: 'index', title: 'Overview', icon: 'grid' },
+        { name: 'people', title: 'Verification', icon: 'shield' },
+        { name: 'places', title: 'Checkpoints', icon: 'pin' },
+        { name: 'rides', title: 'Rides', icon: 'route' },
       ]}
     />
   );

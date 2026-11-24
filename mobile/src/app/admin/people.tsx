@@ -81,7 +81,7 @@ export default function AdminPeople() {
       <Chips value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected'] as const).map((v) => ({ value: v, label: label[v] }))} />
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty title={t('No accounts here')} /> : null}
+      {data && data.length === 0 ? <Empty icon="users" title={t('No accounts here')} /> : null}
       {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
     </Screen>
   );

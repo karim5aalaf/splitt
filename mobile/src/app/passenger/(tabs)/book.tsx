@@ -2,11 +2,12 @@ import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon, type IconName } from '../../../components/Icon';
 import { FeedCard } from '../../../components/FeedCard';
 import { MiniMap } from '../../../components/MiniMap';
 import { PlaceSearch, type PickedDestination, type PickedPickup } from '../../../components/PlaceSearch';
 import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
-import { Badge, Banner, Button, Card, Chips, colors, Gap, H1, InfoRow, Loading, Muted, Row, Screen, SectionTitle, Toggle } from '../../../components/ui';
+import { Badge, Banner, Button, Card, Chips, colors, Gap, H1, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, Toggle } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
 import { egp, num, prettyDate, prettyTime, WEEKDAYS } from '../../../lib/format';
 import { t, listSep } from '../../../lib/i18n';
@@ -190,7 +191,7 @@ export default function Book() {
       {/* ---------- 1 · Where to? ---------- */}
       <Text style={st.step}>{t('Where to?')}</Text>
       {dest ? (
-        <Selected icon="◎" title={dest.name} sub={dest.address} onChange={() => setDest(null)} />
+        <Selected icon="flag" title={dest.name} sub={dest.address} onChange={() => setDest(null)} />
       ) : (
         <>
           <PlaceSearch purpose="destination" placeholder={t('Search any university, office or place')} near={startPoint} onPick={setDest} />
@@ -200,7 +201,7 @@ export default function Book() {
               <View style={st.chips}>
                 {popular.map((d) => (
                   <Pressable key={d.id} onPress={() => setDest(d)} accessibilityRole="button" accessibilityLabel={d.name} style={st.chip}>
-                    <Text style={st.chipText} numberOfLines={1}>★ {d.name}</Text>
+                    <Text style={st.chipText} numberOfLines={1}>{d.name}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -213,12 +214,12 @@ export default function Book() {
       {/* ---------- 2 · Where from? ---------- */}
       <Text style={st.step}>{t('Where from?')}</Text>
       {start && from ? (
-        <Selected icon="●" title={start.name} sub={start.kind === 'area' ? start.area.name : t('Area: {area}', { area: start.area.name })}
+        <Selected icon="pin" title={start.name} sub={start.kind === 'area' ? start.area.name : t('Area: {area}', { area: start.area.name })}
           onChange={() => { setFrom(null); setGpsNote(null); }} />
       ) : (
         <>
           <Pressable onPress={locateMe} disabled={locating} accessibilityRole="button" accessibilityLabel={t('Use my current location')} style={st.locate}>
-            {locating ? <ActivityIndicator color={colors.primary} /> : <Text style={st.locateIcon}>⌖</Text>}
+            {locating ? <ActivityIndicator color={colors.primary} /> : <Icon name="pin" size={19} color={colors.primary} />}
             <Text style={st.locateText}>{t('Use my current location')}</Text>
           </Pressable>
           {gpsNote ? <Muted style={{ marginBottom: 8 }}>{gpsNote}</Muted> : null}
@@ -282,10 +283,10 @@ export default function Book() {
 }
 
 /** A chosen place, shown as a compact row with a "Change" link. */
-function Selected({ icon, title, sub, onChange }: { icon: string; title: string; sub?: string | null; onChange: () => void }) {
+function Selected({ icon, title, sub, onChange }: { icon: IconName; title: string; sub?: string | null; onChange: () => void }) {
   return (
     <View style={st.selected}>
-      <Text style={st.selIcon}>{icon}</Text>
+      <IconBubble name={icon} size={36} />
       <View style={{ flex: 1 }}>
         <Text style={st.selTitle} numberOfLines={2}>{title}</Text>
         {sub ? <Text style={st.selSub} numberOfLines={1}>{sub}</Text> : null}
