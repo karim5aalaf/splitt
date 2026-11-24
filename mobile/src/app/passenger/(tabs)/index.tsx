@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../../../components/Icon';
 import { PressableScale } from '../../../components/motion';
 import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
@@ -102,7 +103,7 @@ export default function MyTrips() {
       <DebtBanner user={user} />
       {user.verificationStatus === 'approved' && tomorrow && user.walletBalance >= 0 ? (
         <View style={st.hero}>
-          <View style={st.heroGlow} />
+          <HeroBackdrop />
           <Text style={st.heroHi}>{t('Hi {name}', { name: user.fullName.split(' ')[0] })}</Text>
           <Text style={[st.heroTitle, tracking(-0.3)]}>{t('Booking is open for {date}', { date: prettyDate(tomorrow) })}</Text>
           <Text style={st.heroBody}>{t("Rides are booked the day before. Same-day bookings aren't possible.")}</Text>
@@ -126,12 +127,25 @@ export default function MyTrips() {
   );
 }
 
+/** Clean glossy blue gradient, the colours of the app icon (no decoration behind the text). */
+function HeroBackdrop() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" pointerEvents="none">
+      <Defs>
+        <LinearGradient id="heroG" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#0866DA" /><Stop offset="1" stopColor="#3C93EE" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#heroG)" />
+    </Svg>
+  );
+}
+
 const st = StyleSheet.create({
-  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18, overflow: 'hidden', boxShadow: '0 12px 30px rgba(15, 118, 110, 0.30)' },
-  heroGlow: { position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: colors.accent, opacity: 0.22, top: -60, end: -50 },
-  heroHi: { color: '#CDEDE8', fontSize: 14, fontWeight: '700' },
+  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18, overflow: 'hidden', boxShadow: '0 12px 30px rgba(11, 107, 219, 0.32)' },
+  heroHi: { color: '#D6E8FD', fontSize: 14, fontWeight: '700' },
   heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 4 },
-  heroBody: { color: '#D7F0EC', fontSize: 14, lineHeight: 20, marginTop: 6 },
+  heroBody: { color: '#DCEBFC', fontSize: 14, lineHeight: 20, marginTop: 6 },
   heroBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#fff', borderRadius: 14, minHeight: 48, marginTop: 16 },
   heroBtnText: { color: colors.primaryDark, fontSize: 16, fontWeight: '800' },
 });

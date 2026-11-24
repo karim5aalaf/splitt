@@ -23,7 +23,7 @@ export default function Welcome() {
     <Screen>
       <View style={{ alignItems: 'center', paddingTop: 8 }}><LanguagePicker /></View>
       <FadeIn style={st.hero}>
-        <LogoMark />
+        <LogoMark size={84} />
         <Text style={st.logo}>Splitt</Text>
         <Text style={st.ar}>سبليت</Text>
         <Text style={st.tag}>{t('Share the ride. Pay half.')}</Text>

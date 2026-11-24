@@ -37,9 +37,9 @@ export function NotificationsScreen({ role }: { role: Role }) {
       {!data && loading ? <Loading /> : null}
       {data && data.items.length === 0 ? <Empty icon="bell" title={t('No notifications yet')} body={t('Matching requests, driver updates and ride changes will appear here.')} /> : null}
       {data?.items.map((n) => (
-        <Card key={n.id} onPress={() => open(n)} style={!n.read ? { borderColor: '#BFE5DF', backgroundColor: '#F5FBFA' } : undefined}>
+        <Card key={n.id} onPress={() => open(n)} style={!n.read ? { borderColor: '#C7DFF8', backgroundColor: '#F5FAFF' } : undefined}>
           <Row style={{ alignItems: 'flex-start', gap: 12 }}>
-            <IconBubble name="bell" size={36} tint={n.read ? colors.faint : colors.primary} bg={n.read ? '#EEF2F0' : colors.primarySoft} />
+            <IconBubble name="bell" size={36} tint={n.read ? colors.faint : colors.primary} bg={n.read ? '#EEF3F8' : colors.primarySoft} />
             <View style={{ flex: 1 }}>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <Text style={{ fontSize: 15, fontWeight: n.read ? '600' : '800', color: colors.text, flex: 1 }}>{n.title}</Text>
@@ -103,7 +103,7 @@ function LangOption({ label, on, onPress }: { label: string; on: boolean; onPres
       <Animated.View style={{
         paddingVertical: 9, borderRadius: 999, alignItems: 'center',
         backgroundColor: a.interpolate({ inputRange: [0, 1], outputRange: ['rgba(255,255,255,0)', 'rgba(255,255,255,1)'] }),
-        boxShadow: on ? '0 1px 3px rgba(15,31,27,0.12)' : undefined,
+        boxShadow: on ? '0 1px 3px rgba(13,40,80,0.12)' : undefined,
       }}>
         <Text style={{ fontSize: 14, fontWeight: '700', color: on ? colors.primaryDark : colors.muted }}>{label}</Text>
       </Animated.View>
@@ -125,7 +125,7 @@ export function LanguagePicker() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
       <Icon name="globe" size={18} color={colors.muted} />
-      <View style={{ flexDirection: 'row', backgroundColor: '#E8EEEC', borderRadius: 999, padding: 3, width: 220 }}>
+      <View style={{ flexDirection: 'row', backgroundColor: '#E6EEF7', borderRadius: 999, padding: 3, width: 220 }}>
         <LangOption label="English" on={pending === 'en'} onPress={() => choose('en')} />
         <LangOption label="العربية" on={pending === 'ar'} onPress={() => choose('ar')} />
       </View>

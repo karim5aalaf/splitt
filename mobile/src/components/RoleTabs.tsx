@@ -54,7 +54,7 @@ export function RoleTabs({ role, tabs, guard }: { role: Role; tabs: TabDef[]; gu
         ...headerOptions,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.faint,
-        tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, height: 66, paddingTop: 6, paddingBottom: 8, boxShadow: '0 -4px 20px rgba(15, 31, 27, 0.06)' },
+        tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, height: 66, paddingTop: 6, paddingBottom: 8, boxShadow: '0 -4px 20px rgba(13, 40, 80, 0.07)' },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
         tabBarBadgeStyle: { backgroundColor: colors.accent, color: '#fff', fontWeight: '800', fontSize: 11 },
         sceneStyle: { backgroundColor: colors.bg },

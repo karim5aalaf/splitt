@@ -92,7 +92,7 @@ export function MiniMap({ lat, lng, label, to, height = 170, zoom = 16 }: {
 
 const st = StyleSheet.create({
   // Tiles are positioned with physical `left`; keep the map LTR on native so RTL doesn't mirror it.
-  box: { width: '100%', overflow: 'hidden', borderRadius: 12, backgroundColor: '#E8EEEC', marginVertical: 8, ...(Platform.OS === 'web' ? {} : { direction: 'ltr' as const }) },
+  box: { width: '100%', overflow: 'hidden', borderRadius: 12, backgroundColor: '#E6EEF7', marginVertical: 8, ...(Platform.OS === 'web' ? {} : { direction: 'ltr' as const }) },
   pin: { position: 'absolute', width: 22, alignItems: 'center' },
   pinHead: { width: 22, height: 22, borderRadius: 11, borderWidth: 3, borderColor: '#fff' },
   pinTail: { width: 4, height: 8, marginTop: -2 },

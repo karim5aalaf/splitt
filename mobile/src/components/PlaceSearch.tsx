@@ -141,12 +141,12 @@ export function PlaceSearch<P extends 'destination' | 'pickup'>({ purpose, place
 const st = StyleSheet.create({
   box: {
     flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderColor: colors.border, borderRadius: 14,
-    backgroundColor: '#FAFCFB', paddingHorizontal: 14, minHeight: 52,
+    backgroundColor: '#FAFCFE', paddingHorizontal: 14, minHeight: 52,
   },
   icon: { fontSize: 16, color: colors.primary, fontWeight: '700' },
   input: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: 12, outlineWidth: 0 },
   clear: { fontSize: 22, color: colors.muted, paddingHorizontal: 4 },
-  list: { marginTop: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 16, boxShadow: '0 8px 24px rgba(15, 31, 27, 0.10)', backgroundColor: '#fff', overflow: 'hidden' },
+  list: { marginTop: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 16, boxShadow: '0 8px 24px rgba(13, 40, 80, 0.12)', backgroundColor: '#fff', overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, minHeight: 48 },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   pin: { width: 18, textAlign: 'center', color: colors.muted, fontSize: 15 },

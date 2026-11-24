@@ -13,18 +13,21 @@ import { FadeIn, PressableScale, useToggleAnim } from './motion';
 /** End-of-row text alignment. Native RN swaps left/right itself in RTL; the web needs it explicitly. */
 const endAlign = (): 'left' | 'right' => (Platform.OS === 'web' && isRTL() ? 'left' : 'right');
 
-/** Splitt palette: calm teal for trust, a warm amber accent for a friendly touch. */
+/** Splitt palette, taken from the app icon: glossy blue on a sky "blueprint", with a warm amber accent. */
 export const colors = {
-  bg: '#F4F7F6',
+  bg: '#F2F7FC',
   card: '#FFFFFF',
-  text: '#0F1F1B',
-  muted: '#5E6F6A',
-  faint: '#93A29D',
-  border: '#E2E9E6',
-  line: '#EEF3F1',
-  primary: '#0F766E',
-  primaryDark: '#0A5952',
-  primarySoft: '#E3F4F1',
+  text: '#0D1B2E',
+  muted: '#5A6B82',
+  faint: '#94A3B8',
+  border: '#D9E6F3',
+  line: '#E8F0F9',
+  primary: '#0B6BDB',
+  primaryDark: '#0852AA',
+  primarySoft: '#E6F2FE',
+  /** App-icon sky and blueprint guide-line blue. */
+  sky: '#E6F4FE',
+  guide: '#8EC4EF',
   accent: '#F59E0B',
   accentSoft: '#FEF3C7',
   danger: '#C2311F',
@@ -39,9 +42,9 @@ export const colors = {
 
 /** Soft, layered shadows (React Native 0.76+ supports boxShadow on every platform). */
 export const shadow = {
-  card: { boxShadow: '0 1px 2px rgba(15, 31, 27, 0.04), 0 6px 20px rgba(15, 31, 27, 0.06)' } as ViewStyle,
-  raised: { boxShadow: '0 2px 4px rgba(15, 31, 27, 0.06), 0 12px 32px rgba(15, 31, 27, 0.10)' } as ViewStyle,
-  button: { boxShadow: '0 4px 14px rgba(15, 118, 110, 0.28)' } as ViewStyle,
+  card: { boxShadow: '0 1px 2px rgba(13, 40, 80, 0.04), 0 6px 20px rgba(13, 40, 80, 0.07)' } as ViewStyle,
+  raised: { boxShadow: '0 2px 4px rgba(13, 40, 80, 0.06), 0 12px 32px rgba(13, 40, 80, 0.12)' } as ViewStyle,
+  button: { boxShadow: '0 6px 16px rgba(11, 107, 219, 0.30)' } as ViewStyle,
 };
 
 // ---------- dialogs (React Native Web has no Alert implementation) ----------
@@ -205,7 +208,7 @@ export function Chips<T extends string | number>({ label, options, value, onChan
               style={[s.chip, on && s.chipOn]}
             >
               <Text style={[s.chipText, on && s.chipTextOn]}>{o.label}</Text>
-              {o.sub ? <Text style={[s.chipSub, on && { color: '#D6EFEB' }]}>{o.sub}</Text> : null}
+              {o.sub ? <Text style={[s.chipSub, on && { color: '#D6E8FD' }]}>{o.sub}</Text> : null}
             </PressableScale>
           );
         })}
@@ -219,7 +222,7 @@ const toneColors: Record<Tone, [string, string]> = {
   warn: [colors.warnSoft, colors.warn],
   bad: [colors.dangerSoft, colors.danger],
   info: [colors.infoSoft, colors.info],
-  neutral: ['#EDF1EF', colors.muted],
+  neutral: ['#EEF3F8', colors.muted],
 };
 const toneIcon: Record<Tone, IconName> = { good: 'check', warn: 'alert', bad: 'alert', info: 'info', neutral: 'info' };
 
@@ -339,8 +342,8 @@ const s = StyleSheet.create({
   btnText: { fontSize: 16, fontWeight: '700' },
   label: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 7 },
   // outlineWidth 0: the teal focus ring replaces the browser's own outline on the web.
-  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, backgroundColor: '#FAFCFB', color: colors.text, outlineWidth: 0 },
-  inputFocused: { borderColor: colors.primary, backgroundColor: '#fff', boxShadow: '0 0 0 4px rgba(15, 118, 110, 0.12)' },
+  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, backgroundColor: '#FAFCFE', color: colors.text, outlineWidth: 0 },
+  inputFocused: { borderColor: colors.primary, backgroundColor: '#fff', boxShadow: '0 0 0 4px rgba(11, 107, 219, 0.14)' },
   hint: { fontSize: 12, color: colors.muted, marginTop: 5 },
   errorText: { fontSize: 12, color: colors.danger, marginTop: 5 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
