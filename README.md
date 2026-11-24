@@ -22,6 +22,10 @@ Two passengers going to the same destination at the same time meet at a fixed ch
 
 ## Run it
 
+**On the owner's Windows computer:** double-click the **Splitt** icon on the Desktop (or `Start Splitt.cmd` in this folder). It starts the server and the app if they aren't running, waits until both are ready, then opens http://localhost:8081. Running it again is safe. To stop Splitt, close the two minimised windows it opened. Restarting keeps all data; only `npm run seed` wipes it.
+
+Manual start:
+
 ```bash
 cd backend
 npm install
