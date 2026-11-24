@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
-import { as, freshApp, ids, PHONES, setNow, sql, tokens, TOMORROW } from './helpers.js';
+import { as, freshApp, giveDocs, ids, PHONES, setNow, sql, tokens, TOMORROW } from './helpers.js';
 
 after(() => setNow(null));
 
@@ -64,7 +64,11 @@ describe('registration', () => {
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal((await as(api, res.body.token).get('/driver/available')).status, 403);
     const t = await tokens(api);
-    await as(api, t.admin).post(`/admin/users/${res.body.user.id}/verification`).send({ status: 'approved' });
+    const early = await as(api, t.admin).post(`/admin/users/${res.body.user.id}/verification`).send({ status: 'approved' });
+    assert.equal(early.body.error.code, 'DOCUMENTS_MISSING', 'cannot approve before documents are uploaded');
+    assert.deepEqual(early.body.error.details.missing, ['national_id_front', 'national_id_back', 'driver_license', 'vehicle_license']);
+    giveDocs(res.body.user.id);
+    assert.equal((await as(api, t.admin).post(`/admin/users/${res.body.user.id}/verification`).send({ status: 'approved' })).status, 200);
     assert.equal((await as(api, res.body.token).get('/driver/available')).status, 200);
   });
 });
@@ -307,6 +311,7 @@ describe('matching rules and edge cases', () => {
       role: 'passenger', fullName: 'Hana Tarek Saleh', phone: '01288888888', password: 'secret123', gender: 'female',
       dateOfBirth: '2004-02-20', nationalId: '30402202134561', acceptTerms: true, homeAreaId: ids.area('Al Hosary'),
     });
+    giveDocs(reg.body.user.id);
     await as(api, t.admin).post(`/admin/users/${reg.body.user.id}/verification`).send({ status: 'approved' });
     const j = (await as(api, reg.body.token).post('/passenger/join-requests').send({ targetRequestId: m.id })).body;
     const ride = (await as(api, t.mariam).post(`/passenger/join-requests/${j.id}/accept`)).body;
@@ -355,6 +360,7 @@ describe('matching rules and edge cases', () => {
       role: 'passenger', fullName: 'Karim Adel Youssef', phone: '01299999999', password: 'secret123', gender: 'male',
       dateOfBirth: '2003-05-14', nationalId: '30305140123476', acceptTerms: true, homeAreaId: ids.area('6th of October – Districts'),
     });
+    giveDocs(reg.body.user.id);
     await as(api, t.admin).post(`/admin/users/${reg.body.user.id}/verification`).send({ status: 'approved' });
     const j = (await as(api, reg.body.token).post('/passenger/join-requests').send({ targetRequestId: o.id })).body;
     const ride2 = (await as(api, t.omar).post(`/passenger/join-requests/${j.id}/accept`)).body;

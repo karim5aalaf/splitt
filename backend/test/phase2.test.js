@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
 import { generateDue } from '../src/services/recurringService.js';
-import { as, freshApp, ids, PHONES, setNow, sql, tokens, TOMORROW } from './helpers.js';
+import { as, freshApp, giveDocs, ids, PHONES, setNow, sql, tokens, TOMORROW } from './helpers.js';
 
 after(() => setNow(null));
 
@@ -59,6 +59,7 @@ describe('flexible departure time', () => {
 
 describe('women-only rides', () => {
   beforeEach(async () => {
+    giveDocs(ids.user(PHONES.salma));
     await as(api, t.admin).post(`/admin/users/${ids.user(PHONES.salma)}/verification`).send({ status: 'approved' });
     t.salma = (await api.post('/auth/login').send({ phone: PHONES.salma, password: 'Passw0rd!' })).body.token;
   });

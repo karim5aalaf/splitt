@@ -8,7 +8,7 @@ import { mapsEnabled, nearbyMeetingPlaces, placeDetails } from './googleMaps.js'
 import { notify } from './notificationService.js';
 import { upsertDestination } from './placesService.js';
 import { saveGooglePlaceAsCheckpoint } from './routePlanner.js';
-import { profileView } from './authService.js';
+import { profileView, REQUIRED_DOCS } from './authService.js';
 import { rideView } from './views.js';
 
 const lat = z.coerce.number().min(-90).max(90);
@@ -195,6 +195,12 @@ export function setVerification(id, raw) {
   const u = one("SELECT * FROM users WHERE id = ? AND role <> 'admin'", id);
   if (!u) throw notFound('User');
   if (status === 'rejected' && !note) throw badRequest('NOTE_REQUIRED', 'Please give the user a reason for the rejection.');
+  if (status === 'approved') {
+    // Nobody rides or drives before an admin has seen their documents.
+    const uploaded = new Set(all('SELECT doc_type FROM user_documents WHERE user_id = ?', u.id).map((d) => d.doc_type));
+    const missing = REQUIRED_DOCS[u.role].filter((d) => !uploaded.has(d));
+    if (missing.length) throw conflict('DOCUMENTS_MISSING', 'This person has not uploaded all required documents yet.', { missing });
+  }
   tx(() => {
     run('UPDATE users SET verification_status = ?, verification_note = ? WHERE id = ?', status, note ?? null, id);
     notify(u.id, 'verification_updated', { status, role: u.role, note }, { status });

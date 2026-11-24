@@ -65,7 +65,7 @@ Until this is done, the app still works: it checks for new notifications every 1
 
 ## 5. Before opening to the public
 
-- [ ] Run `npm test` in `backend/` (113 tests). Run `npx tsc --noEmit` and `npm run i18n:check` in `mobile/`.
+- [ ] Run `npm test` in `backend/` (122 tests). Run `npx tsc --noEmit` and `npm run i18n:check` in `mobile/`.
 - [ ] The server starts with `NODE_ENV=production` and shows no warnings.
 - [ ] A real SMS code arrives on an Egyptian number from each network (Vodafone, Orange, Etisalat/e&, WE).
 - [ ] Push works on one Android and one iPhone.

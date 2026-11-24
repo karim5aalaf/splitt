@@ -3,6 +3,7 @@ import { config } from '../src/config.js';
 import { createApp } from '../src/app.js';
 import { one, openDb, run } from '../src/db/index.js';
 import { seed, SEED_PASSWORD } from '../src/db/seed.js';
+import { REQUIRED_DOCS } from '../src/services/authService.js';
 import { setNow } from '../src/lib/clock.js';
 
 // Wednesday 2026-03-11, 12:00 Cairo (UTC+2, no DST in March). "Tomorrow" = 2026-03-12.
@@ -60,6 +61,15 @@ export async function tokens(api) {
   const out = {};
   for (const [k, phone] of Object.entries(PHONES)) out[k] = await login(api, phone);
   return out;
+}
+
+/** Records the required documents for a user (as if uploaded) so an admin may approve them. */
+export function giveDocs(userId) {
+  const role = one('SELECT role FROM users WHERE id = ?', userId).role;
+  for (const type of REQUIRED_DOCS[role]) {
+    run(`INSERT OR IGNORE INTO user_documents (user_id, doc_type, file_name, mime_type, uploaded_at)
+         VALUES (?, ?, ?, 'image/png', '2026-03-11T10:00:00Z')`, userId, type, `test-${userId}-${type}.png.enc`);
+  }
 }
 
 export const sql = { one, run };

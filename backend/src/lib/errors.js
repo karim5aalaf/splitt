@@ -12,4 +12,4 @@ export const badRequest = (code, msg, details) => new AppError(400, code, msg, d
 export const unauthorized = (msg = 'Please sign in.') => new AppError(401, 'UNAUTHORIZED', msg);
 export const forbidden = (code, msg) => new AppError(403, code, msg);
 export const notFound = (what = 'Resource') => new AppError(404, 'NOT_FOUND', `${what} not found.`);
-export const conflict = (code, msg) => new AppError(409, code, msg);
+export const conflict = (code, msg, details) => new AppError(409, code, msg, details);

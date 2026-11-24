@@ -22,7 +22,7 @@ Two passengers going to the same destination at the same time meet at a fixed ch
 
 ## Run it
 
-**On the owner's Windows computer:** double-click the **Splitt** icon on the Desktop (or `Start Splitt.cmd` in this folder). It starts the server and the app if they aren't running, waits until both are ready, then opens http://localhost:8081. Running it again is safe. To stop Splitt, close the two minimised windows it opened. Restarting keeps all data; only `npm run seed` wipes it.
+**On the owner's Windows computer:** double-click the **Splitt** icon on the Desktop (or `Start Splitt.cmd` in this folder). It starts the server and the app if they aren't running, waits until both are ready, then opens http://localhost:8081. Running it again is safe. To stop Splitt, close the two minimised windows it opened. Restarting keeps all data. **`Reset Splitt demo data.cmd`** saves a backup, then reloads fresh demo data (demo trips dated for the next day) and starts Splitt; use it before testing on a later day. Accounts waiting for approval (Salma, Tarek) come with sample documents marked "Not a real document" so the admin review can be practised; an admin can only approve someone once every required document is uploaded.
 
 Manual start:
 
@@ -109,7 +109,7 @@ The key stays on the server: the app never sees it (map images come through `/ma
 
 ```bash
 cd backend
-npm test             # 113 tests: domain rules, HTTP workflows, edge cases, phase-2 features, no-show rules, legal consent, maps (fake network), SMS codes, lockout, encryption, security and every endpoint's error paths
+npm test             # 122 tests: the owner's Test Run checklist end to end, domain rules, HTTP workflows, edge cases, phase-2 features, no-show rules, legal consent, maps (fake network), SMS codes, lockout, encryption, security and every endpoint's error paths
 ```
 
 ```bash

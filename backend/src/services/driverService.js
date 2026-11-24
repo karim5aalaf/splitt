@@ -198,7 +198,8 @@ export function tripAction(user, id, action) {
 
     if (action === 'complete') {
       // Each passenger pays exactly 50% (cash or wallet); the platform takes its fixed EGP 5 from the driver.
-      run("UPDATE ride_seats SET payment_status = 'paid' WHERE ride_id = ?", ride.id);
+      // Only boarded seats are paid now; a no-show seat keeps 'void' (warning) or 'paid' (no-show fee charged).
+      run("UPDATE ride_seats SET payment_status = 'paid' WHERE ride_id = ? AND board_status = 'boarded'", ride.id);
       const { feeFromWallet } = settleRide({ ...ride, driver_id: user.id }, seats);
       run('INSERT INTO platform_fees (ride_id, driver_id, amount, status, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?)',
         ride.id, user.id, PLATFORM_FEE_PIASTERS, feeFromWallet ? 'settled' : 'due', ts(), feeFromWallet ? ts() : null);

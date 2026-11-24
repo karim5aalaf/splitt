@@ -13,9 +13,12 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
   const [note, setNote] = useState('');
   const decide = async (status: 'approved' | 'rejected') => {
     if (status === 'rejected' && !note.trim()) return notifyUser(t('Reason required'), t('Tell the user why so they can fix it.'));
-    await api.post(`/admin/users/${u.id}/verification`, { status, note: note.trim() || undefined });
-    onChanged();
+    try {
+      await api.post(`/admin/users/${u.id}/verification`, { status, note: note.trim() || undefined });
+      onChanged();
+    } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
   };
+  const docsMissing = u.missingDocuments.length > 0;
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -62,8 +65,9 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
       <Field label={t('Note to user (required to reject)')} value={note} onChangeText={setNote} />
       <Row>
         {u.verificationStatus !== 'rejected' ? <Button style={{ flex: 1 }} small variant="danger" title={t('Reject')} onPress={() => decide('rejected')} /> : null}
-        {u.verificationStatus !== 'approved' ? <Button style={{ flex: 1 }} small title={t('Approve')} onPress={() => decide('approved')} /> : null}
+        {u.verificationStatus !== 'approved' ? <Button style={{ flex: 1 }} small title={t('Approve')} disabled={docsMissing} onPress={() => decide('approved')} /> : null}
       </Row>
+      {u.verificationStatus !== 'approved' && docsMissing ? <Muted>{t('You can approve once every required document is uploaded.')}</Muted> : null}
     </Card>
   );
 }
