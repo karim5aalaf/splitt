@@ -1,8 +1,10 @@
 import { config } from '../config.js';
 import { all, one, run, tx } from '../db/index.js';
+import { matchingDeadline } from '../domain/bookingRules.js';
 import { splitFare, toEgp } from '../domain/fare.js';
+import { cairoClock, planPickup } from '../domain/schedule.js';
 import { assignSeats, vehicleFits } from '../domain/seating.js';
-import { addMinutes, cairoDate, cairoLocalToUtc, daysBetween, now } from '../lib/clock.js';
+import { addMinutes, now } from '../lib/clock.js';
 import { haversineKm, round2 } from '../lib/geo.js';
 import { conflict, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
@@ -23,7 +25,8 @@ export function getRideOr404(id) {
 
 /**
  * Stage 6 → 7: creates the shared ride for a confirmed passenger pair (must run inside tx()).
- * The checkpoint, departure time (the posted request's) and fare are the ones both passengers saw.
+ * The checkpoint, arrival time (the posted request's) and fare are the ones both passengers saw.
+ * The pickup time is worked back from the arrival time (see domain/schedule.js).
  * Wallet payers' shares are held now and released if the ride never happens.
  */
 export function createSharedRide(match, reqA, reqB) {
@@ -36,18 +39,18 @@ export function createSharedRide(match, reqA, reqB) {
   // Real road distance/time from Google when the match was planned with it; otherwise an estimate.
   const roadKm = match.proposed_distance_km ?? round2(haversineKm(cp, dest) * config.roadDistanceFactor);
   const durationMin = match.proposed_duration_min ?? Math.max(10, Math.round((roadKm / config.averageSpeedKmh) * 60));
-  const departureAt = cairoLocalToUtc(reqA.travel_date, reqA.departure_time);
-  const arrivalAt = addMinutes(departureAt, -config.checkpointArrivalLeadMinutes);
+  const plan = planPickup({ travelDate: reqA.travel_date, arrivalTime: reqA.arrival_time, driveMinutes: durationMin });
+  const driverAtCheckpoint = addMinutes(plan.pickupAt, -config.checkpointArrivalLeadMinutes);
   const womenOnly = reqA.women_only || reqB.women_only ? 1 : 0;
 
   const info = run(
     `INSERT INTO shared_rides (match_request_id, request_a_id, request_b_id, passenger_a_id, passenger_b_id,
-        destination_id, checkpoint_id, travel_date, departure_time, departure_at, checkpoint_arrival_at,
+        destination_id, checkpoint_id, travel_date, arrival_time, arrival_at, departure_at, checkpoint_arrival_at,
         distance_km, est_duration_min, total_fare, passenger_share, platform_fee, driver_net,
         required_front_seats, required_rear_seats, women_only, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     match.id, reqA.id, reqB.id, userA.id, userB.id, reqA.destination_id, cp.id, reqA.travel_date,
-    reqA.departure_time, departureAt.toISOString(), arrivalAt.toISOString(), roadKm, durationMin,
+    reqA.arrival_time, plan.arrivalAt.toISOString(), plan.pickupAt.toISOString(), driverAtCheckpoint.toISOString(), roadKm, durationMin,
     fare.total, fare.perPassenger, fare.platformFee, fare.driverNet,
     seating.requiredFront, seating.requiredRear, womenOnly, ts(),
   );
@@ -58,8 +61,12 @@ export function createSharedRide(match, reqA, reqB) {
       rideId, s.passengerId, s.seat, fare.perPassenger, methods[s.passengerId]);
   }
   logEvent(rideId, null, 'passengers_matched', `Checkpoint: ${cp.name}`);
-  return { rideId, seating, checkpoint: cp, destination: dest, fare };
+  return { rideId, seating, checkpoint: cp, destination: dest, fare, pickupTime: cairoClock(plan.pickupAt) };
 }
+
+/** Drivers see a matched ride only from this instant (2 hours before pickup), except in demo mode. */
+export const driverVisibleFrom = (ride) => addMinutes(new Date(ride.departure_at), -config.driverVisibleMinutes);
+export const visibleToDrivers = (ride) => config.relaxTripTimeGates || now() >= driverVisibleFrom(ride);
 
 /** Approved drivers who serve the checkpoint's area and whose vehicle fits the seating. */
 export function eligibleDriverIds(ride) {
@@ -73,21 +80,38 @@ export function eligibleDriverIds(ride) {
   ).filter((d) => vehicleFits(d, ride.required_front_seats, ride.required_rear_seats)).map((d) => d.id);
 }
 
-export function notifyDriversOfNewRide(rideId) {
-  const ride = getRideOr404(rideId);
+/** Tells eligible drivers about a ride (when it opens to them, and again if a bonus is added). */
+function notifyEligibleDrivers(ride, type) {
   const cp = one('SELECT name FROM checkpoints WHERE id = ?', ride.checkpoint_id);
   const dest = one('SELECT name FROM destinations WHERE id = ?', ride.destination_id);
   for (const id of eligibleDriverIds(ride)) {
     if (one('SELECT 1 FROM driver_ride_rejections WHERE ride_id = ? AND driver_id = ?', ride.id, id)) continue;
-    notify(id, 'ride_available',
-      { checkpoint: cp.name, destination: dest.name, date: ride.travel_date, time: ride.departure_time, fare: toEgp(ride.total_fare) },
+    notify(id, type,
+      { checkpoint: cp.name, destination: dest.name, date: ride.travel_date, time: cairoClock(ride.departure_at),
+        fare: toEgp(ride.total_fare), bonus: toEgp(ride.driver_bonus ?? 0) },
       { rideId: ride.id });
   }
 }
 
-/** True while passengers can still book for this travel date (i.e. it is still an earlier day in Cairo). */
-export function bookingWindowOpen(travelDate) {
-  return daysBetween(cairoDate(), travelDate) >= config.bookingMinDaysAhead;
+/** Opens a matched ride to drivers (once) and notifies them. Called by the minute job 2 h before pickup. */
+export function openRideToDrivers(rideId) {
+  const ch = run("UPDATE shared_rides SET drivers_notified_at = ? WHERE id = ? AND drivers_notified_at IS NULL AND status = 'awaiting_driver'", ts(), rideId);
+  if (ch.changes === 1) notifyEligibleDrivers(getRideOr404(rideId), 'ride_available');
+}
+
+/** No driver yet 45 min before pickup: Splitt adds a bonus (paid on completion) and tells drivers again. */
+export function offerDriverBonus(rideId) {
+  const ch = run(`UPDATE shared_rides SET driver_bonus = ?, bonus_offered_at = ?
+                  WHERE id = ? AND bonus_offered_at IS NULL AND status = 'awaiting_driver' AND driver_id IS NULL`,
+    config.driverBonusPiasters, ts(), rideId);
+  if (ch.changes !== 1) return;
+  run('UPDATE shared_rides SET drivers_notified_at = COALESCE(drivers_notified_at, ?) WHERE id = ?', ts(), rideId);
+  notifyEligibleDrivers(getRideOr404(rideId), 'ride_bonus');
+}
+
+/** True while a passenger whose partner cancelled can still be matched again (12 hours before arrival). */
+export function requestStillMatchable(ride) {
+  return matchingDeadline(ride.travel_date, ride.arrival_time) > now();
 }
 
 /** Ends a ride that will not happen: voids seats and refunds wallet holds. */
@@ -118,17 +142,17 @@ export function cancelByPassenger(user, rideId, reason = 'Passenger cancelled') 
     run(`UPDATE ride_requests SET status = 'cancelled', status_reason = 'cancelled_by_you', updated_at = ? WHERE id = ?`,
       ts(), myReqId);
 
-    if (bookingWindowOpen(ride.travel_date)) {
+    if (requestStillMatchable(ride)) {
       run(`UPDATE ride_requests SET status = 'open', shared_ride_id = NULL, status_reason = 'partner_cancelled', updated_at = ?
            WHERE id = ?`, ts(), partnerReqId);
       notify(partnerId, 'request_reopened', {}, { requestId: partnerReqId, rideId: ride.id });
     } else {
       run(`UPDATE ride_requests SET status = 'cancelled', status_reason = 'partner_cancelled', updated_at = ? WHERE id = ?`,
         ts(), partnerReqId);
-      notify(partnerId, 'ride_cancelled', { date: ride.travel_date, time: ride.departure_time }, { rideId: ride.id });
+      notify(partnerId, 'ride_cancelled', { date: ride.travel_date, time: ride.arrival_time }, { rideId: ride.id });
     }
     if (ride.driver_id) {
-      notify(ride.driver_id, 'ride_cancelled', { forDriver: true, date: ride.travel_date, time: ride.departure_time }, { rideId: ride.id });
+      notify(ride.driver_id, 'ride_cancelled', { forDriver: true, date: ride.travel_date, time: cairoClock(ride.departure_at) }, { rideId: ride.id });
     }
     return one('SELECT * FROM shared_rides WHERE id = ?', ride.id);
   });

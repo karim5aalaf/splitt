@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
-import { as, freshApp, giveDocs, ids, PHONES, setNow, sql, tokens, TOMORROW } from './helpers.js';
+import { as, freshApp, giveDocs, ids, PHONES, setNow, sql, TODAY, tokens, TOMORROW } from './helpers.js';
 
 after(() => setNow(null));
 
@@ -12,7 +12,7 @@ function notificationsOf(phone) {
 }
 
 async function book(api, tok, body) {
-  const res = await as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA(), ...body });
+  const res = await as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA(), ...body });
   return res;
 }
 
@@ -203,24 +203,28 @@ describe('matching rules and edge cases', () => {
   let api, t;
   beforeEach(async () => { api = freshApp(); t = await tokens(api); });
 
-  it('rejects same-day and too-far-ahead bookings', async () => {
-    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-11' })).body.error.code, 'SAME_DAY_NOT_ALLOWED');
-    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-13' })).body.error.code, 'OUTSIDE_BOOKING_WINDOW');
-    assert.equal((await book(api, t.ahmed, { departureTime: '09:10' })).body.error.code, 'INVALID_TIME');
+  it('rejects bookings less than 12 hours ahead or more than 7 days ahead, and off-slot times', async () => {
+    // It is Wednesday 12:00 in Cairo.
+    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-11', arrivalTime: '20:00' })).body.error.code, 'TOO_SOON');
+    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-12', arrivalTime: '00:30' })).status, 201, '12.5 h ahead is fine');
+    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-18', arrivalTime: '17:00' })).status, 201, '7 days ahead is fine');
+    assert.equal((await book(api, t.ahmed, { travelDate: '2026-03-19' })).body.error.code, 'OUTSIDE_BOOKING_WINDOW');
+    assert.equal((await book(api, t.ahmed, { arrivalTime: '09:10' })).body.error.code, 'INVALID_TIME');
+    assert.equal((await book(api, t.ahmed, { arrivalTime: '09:15' })).body.error.code, 'INVALID_TIME', '30-minute slots');
   });
 
   it('prevents overlapping requests for the same passenger', async () => {
     assert.equal((await book(api, t.ahmed, {})).status, 201);
-    const r = await book(api, t.ahmed, { departureTime: '09:30', destinationId: ids.dest('Smart Village') });
+    const r = await book(api, t.ahmed, { arrivalTime: '09:30', destinationId: ids.dest('Smart Village') });
     assert.equal(r.body.error.code, 'OVERLAPPING_REQUEST');
-    assert.equal((await book(api, t.ahmed, { departureTime: '17:00' })).status, 201);
+    assert.equal((await book(api, t.ahmed, { arrivalTime: '17:00' })).status, 201);
   });
 
   it('suggests exact matches automatically when a compatible request exists', async () => {
     await book(api, t.ahmed, {});
     const r = await book(api, t.omar, {});
     assert.equal(r.body.suggestedMatches.length, 1);
-    const none = await book(api, t.mariam, { departureTime: '10:00' });
+    const none = await book(api, t.mariam, { arrivalTime: '10:00' });
     assert.equal(none.body.suggestedMatches.length, 0, 'different time is not a match');
   });
 
@@ -228,7 +232,7 @@ describe('matching rules and edge cases', () => {
     const a = (await book(api, t.ahmed, {})).body.request;
     const nourJoin = await as(api, t.nour).post('/passenger/join-requests').send({ targetRequestId: a.id });
     assert.equal(nourJoin.body.error.code, 'AREAS_NOT_COMPATIBLE');
-    const m = (await book(api, t.mariam, { departureTime: '10:00' })).body.request;
+    const m = (await book(api, t.mariam, { arrivalTime: '10:00' })).body.request;
     const wrongTime = await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id, myRequestId: m.id });
     assert.equal(wrongTime.body.error.code, 'TIME_MISMATCH');
     const self = await as(api, t.ahmed).post('/passenger/join-requests').send({ targetRequestId: a.id });
@@ -254,7 +258,7 @@ describe('matching rules and edge cases', () => {
 
   it('a passenger whose join was accepted elsewhere cannot be matched twice', async () => {
     const a = (await book(api, t.ahmed, {})).body.request;
-    const o = (await book(api, t.omar, { departureTime: '09:00' })).body.request;
+    const o = (await book(api, t.omar, { arrivalTime: '09:00' })).body.request;
     // Mariam asks both Ahmed and Omar.
     const j1 = (await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id })).body;
     const j2 = (await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: o.id })).body;
@@ -265,12 +269,16 @@ describe('matching rules and edge cases', () => {
     assert.equal(sql.one('SELECT COUNT(*) AS n FROM shared_rides').n, 1);
   });
 
-  it('joining on the travel day is not allowed and unmatched requests expire at midnight', async () => {
-    const a = (await book(api, t.ahmed, {})).body.request;
+  it('joining closes 12 hours before arrival, when unmatched requests expire', async () => {
+    const a = (await book(api, t.ahmed, {})).body.request; // arrive 09:00 tomorrow
+    assert.equal(a.bookableUntil, `${TODAY}T19:00:00.000Z`); // 21:00 Cairo this evening
     await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id });
-    setNow(`${TOMORROW}T00:30:00Z`); // 02:30 Cairo on the travel day
+    setNow(`${TODAY}T18:59:00Z`); // 20:59 Cairo: still open
+    await as(api, t.mahmoud).get('/driver/available'); // runs the expiry sweep
+    assert.equal(sql.one('SELECT status FROM ride_requests WHERE id = ?', a.id).status, 'open');
+    setNow(`${TODAY}T19:01:00Z`); // 21:01 Cairo: less than 12 h before arrival
     const late = await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: a.id });
-    assert.equal(late.body.error.code, 'SAME_DAY_NOT_ALLOWED');
+    assert.equal(late.body.error.code, 'TOO_SOON');
     await as(api, t.mahmoud).get('/driver/available'); // triggers the expiry sweep
     assert.equal(sql.one('SELECT status FROM ride_requests WHERE id = ?', a.id).status, 'expired');
     assert.equal(sql.one('SELECT COUNT(*) AS n FROM match_requests WHERE status = ?', 'expired').n, 1);
@@ -343,9 +351,13 @@ describe('matching rules and edge cases', () => {
     assert.equal((await as(api, t.mahmoud).post(`/driver/rides/${ride.id}/accept`)).body.error.code, 'ALREADY_DECLINED');
   });
 
-  it('rides without a driver expire 60 minutes before departure; no fee is recorded', async () => {
+  it('rides without a driver expire 30 minutes before pickup; no fee is recorded', async () => {
     const { ride } = await pair();
-    setNow(`${TOMORROW}T06:01:00Z`); // 08:01 Cairo, departure 09:00
+    const pickup = new Date(sql.one('SELECT departure_at FROM shared_rides WHERE id = ?', ride.id).departure_at);
+    setNow(new Date(pickup.getTime() - 31 * 60_000).toISOString());
+    await as(api, t.mahmoud).get('/driver/available');
+    assert.equal(sql.one('SELECT status FROM shared_rides WHERE id = ?', ride.id).status, 'awaiting_driver', 'still open 31 min before pickup');
+    setNow(new Date(pickup.getTime() - 29 * 60_000).toISOString());
     await as(api, t.mahmoud).get('/driver/available');
     assert.equal(sql.one('SELECT status FROM shared_rides WHERE id = ?', ride.id).status, 'expired');
     assert.ok(notificationsOf(PHONES.mariam).includes('ride_expired'));
@@ -354,8 +366,8 @@ describe('matching rules and edge cases', () => {
 
   it('a driver cannot take two overlapping rides', async () => {
     await pair();
-    // Second pair in October districts at 09:15, same driver area.
-    const o = (await book(api, t.omar, { departureTime: '09:15' })).body.request;
+    // Second pair in October districts arriving 09:30, same driver area — its pickup overlaps the first trip.
+    const o = (await book(api, t.omar, { arrivalTime: '09:30' })).body.request;
     const reg = await api.post('/auth/register').send({
       role: 'passenger', fullName: 'Karim Adel Youssef', phone: '01299999999', password: 'secret123', gender: 'male',
       dateOfBirth: '2003-05-14', nationalId: '30305140123476', acceptTerms: true, homeAreaId: ids.area('6th of October – Districts'),

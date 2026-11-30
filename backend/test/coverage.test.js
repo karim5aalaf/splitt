@@ -8,7 +8,7 @@ after(() => setNow(null));
 const MSA = () => ids.dest('MSA University');
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
 const book = (api, tok, body = {}) =>
-  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA(), ...body });
+  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA(), ...body });
 const notes = (phone, type) => sql.one('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND type = ?', ids.user(phone), type).n;
 
 let api, t;
@@ -106,7 +106,7 @@ describe('join request lifecycle', () => {
     const a = (await book(api, t.ahmed)).body.request;
     const preview = await as(api, t.mariam).get('/passenger/join-requests/preview').query({ targetRequestId: a.id });
     assert.equal(preview.status, 200);
-    assert.equal(preview.body.departureTime, '09:00');
+    assert.equal(preview.body.arrivalTime, '09:00');
 
     const j = (await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id })).body;
     assert.equal((await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id })).body.error.code, 'ALREADY_REQUESTED');
@@ -221,10 +221,10 @@ describe('wallet and repeating-booking limits', () => {
   });
 
   it('validates repeating bookings, resumes and deletes them safely', async () => {
-    assert.equal((await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '08:00', weekdays: [] })).status, 400);
-    assert.equal((await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '08:10', weekdays: [1] })).status, 400);
+    assert.equal((await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '08:00', weekdays: [] })).status, 400);
+    assert.equal((await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '08:10', weekdays: [1] })).status, 400);
     const wd = new Date(`${TOMORROW}T12:00:00Z`).getUTCDay();
-    const r = (await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '08:00', weekdays: [wd] })).body;
+    const r = (await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '08:00', weekdays: [wd] })).body;
     await as(api, t.ahmed).post(`/passenger/recurring/${r.id}/pause`);
     assert.equal((await as(api, t.ahmed).post(`/passenger/recurring/${r.id}/resume`)).body.isActive, true);
     assert.equal((await as(api, t.omar).post(`/passenger/recurring/${r.id}/pause`)).status, 403);

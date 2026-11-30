@@ -1,6 +1,8 @@
 import { config } from '../config.js';
 import { all, one } from '../db/index.js';
+import { matchingDeadline } from '../domain/bookingRules.js';
 import { fareView, toEgp } from '../domain/fare.js';
+import { cairoClock, planPickup } from '../domain/schedule.js';
 import { addMinutes } from '../lib/clock.js';
 import { myRatingsFor, reputation } from './safetyService.js';
 
@@ -34,7 +36,10 @@ export function publicRequestView(r) {
     },
     destination: destination(r.destination_id),
     travelDate: r.travel_date,
-    departureTime: r.departure_time,
+    arrivalTime: r.arrival_time,
+    // Estimate only: the exact pickup is fixed once matched (it depends on the shared meeting point).
+    pickupTime: r.est_duration_min ? cairoClock(planPickup({ travelDate: r.travel_date, arrivalTime: r.arrival_time, driveMinutes: r.est_duration_min }).pickupAt) : null,
+    bookableUntil: matchingDeadline(r.travel_date, r.arrival_time).toISOString(),
     flexMinutes: r.flex_minutes ?? 0,
     womenOnly: !!r.women_only,
     area: area(r.area_id),
@@ -81,7 +86,10 @@ export function matchRequestView(m, viewerRequestId) {
     otherArea: area(other.area_id),
     destination: destination(target.destination_id),
     travelDate: target.travel_date,
-    departureTime: target.departure_time,
+    arrivalTime: target.arrival_time,
+    pickupTime: m.proposed_duration_min
+      ? cairoClock(planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: m.proposed_duration_min }).pickupAt)
+      : null,
     proposedCheckpoint: checkpoint(m.proposed_checkpoint_id),
     fare: fareView(m.proposed_total_fare),
     createdAt: m.created_at,
@@ -120,10 +128,15 @@ export function rideView(s, viewer) {
     destination: destination(s.destination_id),
     checkpoint: checkpoint(s.checkpoint_id),
     travelDate: s.travel_date,
-    departureTime: s.departure_time,
+    // Passengers chose the arrival; pickup (departureAt) is worked back from it with a safety margin.
+    arrivalTime: s.arrival_time,
+    arrivalAt: s.arrival_at ?? null,
+    pickupTime: cairoClock(departureAt),
     departureAt: s.departure_at,
     checkpointArrivalAt: s.checkpoint_arrival_at,
     passengerArriveBy: addMinutes(departureAt, -config.passengerArrivalLeadMinutes).toISOString(),
+    opensToDriversAt: addMinutes(departureAt, -config.driverVisibleMinutes).toISOString(),
+    driverBonus: toEgp(s.driver_bonus ?? 0),
     distanceKm: s.distance_km,
     estDurationMin: s.est_duration_min,
     fare: fareView(s.total_fare),

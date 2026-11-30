@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, after } from 'node:test';
-import { assertBookable, bookableDates, isValidSlot } from '../src/domain/bookingRules.js';
+import { assertBookable, bookableDates, firstBookableDateFor, isValidSlot, matchingDeadline } from '../src/domain/bookingRules.js';
+import { cairoClock, isRushHour, planPickup } from '../src/domain/schedule.js';
 import { linkKey, meetingCost, selectCheckpoint } from '../src/domain/checkpointSelector.js';
 
 describe('meeting cost (fair detours)', () => {
@@ -103,32 +104,61 @@ describe('Egyptian national ID', () => {
   });
 });
 
-describe('previous-calendar-day booking (Africa/Cairo)', () => {
-  it('only tomorrow is bookable', () => {
-    setNow('2026-03-11T10:00:00Z');
-    assert.deepEqual(bookableDates(), ['2026-03-12']);
-    assert.doesNotThrow(() => assertBookable('2026-03-12', '09:00'));
-    assert.throws(() => assertBookable('2026-03-11', '23:45'), /SAME_DAY|previous day/i);
-    assert.throws(() => assertBookable('2026-03-13', '09:00'), (e) => e.code === 'OUTSIDE_BOOKING_WINDOW');
-    assert.throws(() => assertBookable('2026-03-10', '09:00'), (e) => e.code === 'SAME_DAY_NOT_ALLOWED');
+describe('booking window: at least 12 hours before arrival, up to 7 days (Africa/Cairo)', () => {
+  it('accepts arrivals 12 h to 7 days ahead, including later today', () => {
+    setNow('2026-03-11T04:00:00Z'); // 06:00 Cairo, Wednesday
+    assert.doesNotThrow(() => assertBookable('2026-03-11', '18:00')); // exactly 12 h ahead, same day
+    assert.throws(() => assertBookable('2026-03-11', '17:30'), (e) => e.code === 'TOO_SOON');
+    assert.doesNotThrow(() => assertBookable('2026-03-18', '23:30')); // 7 days ahead
+    assert.throws(() => assertBookable('2026-03-19', '09:00'), (e) => e.code === 'OUTSIDE_BOOKING_WINDOW');
+    assert.throws(() => assertBookable('2026-03-10', '09:00'), (e) => e.code === 'TOO_SOON');
+    // Today is still listed because 18:00 onwards can be booked; the list runs 7 days ahead.
+    assert.deepEqual(bookableDates(), ['2026-03-11', '2026-03-12', '2026-03-13', '2026-03-14', '2026-03-15', '2026-03-16', '2026-03-17', '2026-03-18']);
   });
 
-  it('uses Cairo local date, not UTC (23:30 UTC is already the next day in Cairo)', () => {
+  it('drops today once no slot is 12 hours away, and uses Cairo time, not UTC', () => {
     setNow('2026-03-11T22:30:00Z'); // 00:30 on 12 March in Cairo
     assert.equal(cairoDate(), '2026-03-12');
-    assert.throws(() => assertBookable('2026-03-12', '09:00'), (e) => e.code === 'SAME_DAY_NOT_ALLOWED');
-    assert.doesNotThrow(() => assertBookable('2026-03-13', '09:00'));
+    assert.equal(bookableDates()[0], '2026-03-12'); // 12:30 onwards today is still bookable
+    assert.throws(() => assertBookable('2026-03-12', '09:00'), (e) => e.code === 'TOO_SOON');
+    assert.doesNotThrow(() => assertBookable('2026-03-12', '13:00'));
+    assert.equal(firstBookableDateFor('09:00'), '2026-03-13');
   });
 
-  it('booking late on the previous day for an early departure is allowed', () => {
-    setNow('2026-03-11T21:55:00Z'); // 23:55 Cairo
-    assert.doesNotThrow(() => assertBookable('2026-03-12', '00:15'));
+  it('the matching deadline is 12 hours before arrival', () => {
+    assert.equal(matchingDeadline('2026-03-12', '09:00').toISOString(), '2026-03-11T19:00:00.000Z'); // 21:00 Cairo the evening before
   });
 
-  it('enforces 15-minute slots', () => {
-    assert.ok(isValidSlot('09:15'));
+  it('enforces 30-minute arrival slots', () => {
+    assert.ok(isValidSlot('09:30'));
+    assert.ok(!isValidSlot('09:15'));
     assert.ok(!isValidSlot('09:07'));
     assert.ok(!isValidSlot('24:00'));
+  });
+});
+
+describe('pickup planning (work back from the arrival time)', () => {
+  it('pickup = arrival − drive − safety margin (10 min + 20%), rounded down to 5 minutes', () => {
+    // Saturday: no rush hour. 30-min drive → margin 10 + 6 = 16 → 46 min before 13:00 → 12:14 → 12:10.
+    const p = planPickup({ travelDate: '2026-03-14', arrivalTime: '13:00', driveMinutes: 30 });
+    assert.equal(p.rush, false);
+    assert.equal(p.marginMinutes, 16);
+    assert.equal(cairoClock(p.pickupAt), '12:10');
+  });
+
+  it('assumes rush-hour drives are 30% slower on working days', () => {
+    // Thursday 09:00: 30-min drive → 39 min, margin 10 + 8 = 18 → 57 min before → 08:03 → 08:00.
+    const p = planPickup({ travelDate: '2026-03-12', arrivalTime: '09:00', driveMinutes: 30 });
+    assert.equal(p.rush, true);
+    assert.equal(p.driveMinutes, 39);
+    assert.equal(cairoClock(p.pickupAt), '08:00');
+    assert.equal(isRushHour('2026-03-13', '09:00'), false); // Friday
+  });
+
+  it('adds time for each extra pickup stop', () => {
+    const one = planPickup({ travelDate: '2026-03-14', arrivalTime: '13:00', driveMinutes: 30 });
+    const two = planPickup({ travelDate: '2026-03-14', arrivalTime: '13:00', driveMinutes: 30, stops: 2 });
+    assert.ok(two.pickupAt <= one.pickupAt);
   });
 
   it('converts Cairo wall time to UTC across DST', () => {

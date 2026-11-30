@@ -23,7 +23,7 @@ export type LegalDocId = 'terms' | 'privacy' | 'driver';
 export interface LegalDocument { doc: LegalDocId; version: string; language: string; title: string; sections: { title: string; body: string }[] }
 
 export interface Recurring {
-  id: number; destination: { id: number; name: string }; area: { id: number; name: string }; departureTime: string;
+  id: number; destination: { id: number; name: string }; area: { id: number; name: string }; arrivalTime: string;
   flexMinutes: number; womenOnly: boolean; weekdays: number[]; isActive: boolean; lastPostedFor: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface Wallet {
 }
 
 export interface SharedTrip {
-  sharedBy: string; status: RideStatus; travelDate: string; departureTime: string;
+  sharedBy: string; status: RideStatus; travelDate: string; arrivalTime: string; pickupTime: string;
   checkpoint: { name: string; landmark: string | null; area: string; lat: number; lng: number };
   destination: { name: string; lat: number; lng: number };
   driver: { firstName: string; vehicle: string; plateNumber: string } | null;
@@ -43,9 +43,17 @@ export interface SharedTrip {
 export interface Meta {
   timezone: string;
   today: string;
+  /** Dates with at least one bookable arrival slot (12 hours to 7 days ahead). */
   bookableDates: string[];
-  departureSlots: string[];
+  arrivalSlots: string[];
   slotMinutes: number;
+  /** Arrivals before this instant can no longer be booked (now + 12 hours). */
+  earliestBookableAt: string;
+  /** First bookable arrival slot (HH:MM) on each bookable date. */
+  earliestSlotByDate: Record<string, string>;
+  bookingMinHoursAhead: number;
+  bookingMaxDaysAhead: number;
+  driverVisibleMinutes: number;
   platformFeePerRide: number;
   checkpointArrivalLeadMinutes: number;
   passengerArrivalLeadMinutes: number;
@@ -99,7 +107,12 @@ export interface PublicRequest {
   passenger: PassengerSummary;
   destination: Destination;
   travelDate: string;
-  departureTime: string;
+  /** When the passenger wants to arrive (HH:MM). */
+  arrivalTime: string;
+  /** Estimated pickup (HH:MM); fixed once matched. */
+  pickupTime: string | null;
+  /** Others can join until this instant (12 hours before arrival). */
+  bookableUntil: string;
   flexMinutes: number;
   womenOnly: boolean;
   area: Area;
@@ -109,7 +122,7 @@ export interface PublicRequest {
 }
 
 export interface FeedItem extends PublicRequest {
-  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; minutesFromMyTime: number };
+  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; minutesFromMyTime: number; pickupTime: string };
   myJoinRequest: { id: number; status: string } | null;
 }
 
@@ -131,7 +144,8 @@ export interface JoinRequest {
   otherArea: Area;
   destination: Destination;
   travelDate: string;
-  departureTime: string;
+  arrivalTime: string;
+  pickupTime: string | null;
   proposedCheckpoint: CheckpointRef;
   fare: Fare;
   createdAt: string;
@@ -147,10 +161,18 @@ export interface Ride {
   destination: Destination;
   checkpoint: CheckpointRef;
   travelDate: string;
-  departureTime: string;
+  /** The arrival time both passengers chose (HH:MM) and its instant. */
+  arrivalTime: string;
+  arrivalAt: string | null;
+  /** Pickup (HH:MM, Cairo) and its instant: worked back from the arrival time with a safety margin. */
+  pickupTime: string;
   departureAt: string;
   checkpointArrivalAt: string;
   passengerArriveBy: string;
+  /** Drivers see the ride from this instant (2 hours before pickup). */
+  opensToDriversAt: string;
+  /** EGP Splitt adds when no driver took the ride 45 minutes before pickup. */
+  driverBonus: number;
   distanceKm: number;
   estDurationMin: number;
   fare: Fare;

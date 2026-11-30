@@ -11,7 +11,7 @@ after(() => { setNow(null); setFetch(null); });
 const MSA = () => ids.dest('MSA University');
 const MSA_PT = { lat: 29.997, lng: 30.96 };
 const book = (api, tok, body = {}) =>
-  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA(), ...body });
+  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA(), ...body });
 
 // Places used by the fake map services: one on the way to MSA, one behind (away from MSA).
 const ON_THE_WAY = { id: 'way', name: 'Hosary Plaza Mall', lat: 29.9740, lng: 30.9400 };
@@ -164,7 +164,7 @@ describe('free OpenStreetMap provider', () => {
     const r = await book(api, t.ahmed, { lat: pick.lat, lng: pick.lng });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.request.area.name, pick.area.name);
-    const far = await book(api, t.omar, { lat: 31.2, lng: 29.9, departureTime: '10:00' }); // Alexandria
+    const far = await book(api, t.omar, { lat: 31.2, lng: 29.9, arrivalTime: '10:00' }); // Alexandria
     assert.equal(far.status, 404);
   });
 

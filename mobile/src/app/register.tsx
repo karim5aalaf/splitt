@@ -300,7 +300,7 @@ export default function Register() {
           <Card>
             <SectionTitle>{t('Key points')}</SectionTitle>
             {[
-              'Rides are booked the day before and start from fixed checkpoints.',
+              'Rides are booked 12 hours to 7 days ahead and start from fixed checkpoints.',
               'Fares are split 50/50 between the two passengers with no passenger service fee. Drivers pay Splitt a fixed EGP 5 per completed ride.',
               'If your partner does not come, you choose: travel alone and pay the full fare, or cancel at no cost.',
               'A first no-show is a warning. From the second no-show, half of the fare is charged.',

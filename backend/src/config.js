@@ -27,19 +27,38 @@ export const config = {
   // Who receives the no-show charge: 'driver' (compensation for the wasted trip) or 'platform'.
   noShowChargeRecipient: 'driver',
 
-  // D2: rides must be booked on the previous calendar day.
-  bookingMinDaysAhead: 1,
-  bookingMaxDaysAhead: 1,
-  // D5: departure times are 15-minute slots.
-  slotMinutes: 15,
+  // Booking (owner decision, launch months): passengers choose the time they want to ARRIVE.
+  // A ride must be booked at least 12 hours before that arrival time, and at most 7 days ahead.
+  // Open requests stop matching at the same 12-hour point.
+  bookingMinHoursAhead: 12,
+  bookingMaxDaysAhead: 7,
+  // Arrival times are 30-minute slots at launch (concentrates passengers → more matches).
+  slotMinutes: 30,
   // D24: a passenger cannot hold two active requests closer than this.
   passengerRequestGapMinutes: 60,
   // D8: a checkpoint further than this from either passenger is never used.
   maxCheckpointDistanceKm: 8,
-  // D17 / D18
-  driverAcceptCutoffMinutes: 60,
+
+  // Pickup planning: pickup = arrival − drive time (× rush factor) − safety margin − extra stops.
+  // The margin absorbs the driver's 10 free minutes plus traffic surprises.
+  safetyMarginMinutes: 10,
+  safetyMarginShare: 0.2, // + 20% of the drive time
+  rushHourFactor: 1.3, // without live traffic data, rush-hour drives are assumed 30% slower
+  rushHours: [['07:00', '10:00'], ['15:00', '19:00']], // Cairo time, on working days
+  rushWeekdays: [0, 1, 2, 3, 4], // Sunday–Thursday
+  pickupStopMinutes: 3, // each extra pickup stop
+
+  // Drivers: a matched ride is shown to drivers only from 2 hours before pickup. If nobody has
+  // taken it 45 minutes before pickup, Splitt adds a bonus; 30 minutes before, it expires.
+  driverVisibleMinutes: 120,
+  driverBonusMinutes: 45,
+  driverBonusPiasters: 1000, // EGP 10, paid by Splitt to the driver on completion
+  driverAcceptCutoffMinutes: 30,
+  // D18: the driver is at the meeting point this long before pickup; passengers this long before.
   checkpointArrivalLeadMinutes: 10,
   passengerArrivalLeadMinutes: 5,
+  // Repeating rides post each trip this many days ahead (always respecting the 12-hour rule).
+  recurringPostDaysAhead: 2,
   // Trip actions (arrive/start) are only possible close to departure, unless relaxed for demos.
   tripActionWindowMinutes: 120,
   // `node src/server.js --demo` lets a driver run arrive/start/complete immediately for demos.
@@ -51,7 +70,7 @@ export const config = {
   roadDistanceFactor: 1.3,
 
   // Phase 2
-  flexOptions: [0, 15, 30], // minutes a joining passenger accepts around their preferred time
+  flexOptions: [0, 30], // minutes a passenger accepts around their arrival slot (one 30-min slot either way)
   maxSuggestionsPerRequest: 20,
   maxAreaDetectKm: 15, // GPS → nearest area
   ratingWindowDays: 7,

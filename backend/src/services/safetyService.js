@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { all, one, run } from '../db/index.js';
+import { cairoClock } from '../domain/schedule.js';
 import { addMinutes, now } from '../lib/clock.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { notifyAdmins } from './notificationService.js';
@@ -110,7 +111,8 @@ export function publicTrip(token) {
     sharedBy: sharer.full_name.split(' ')[0],
     status: ride.status,
     travelDate: ride.travel_date,
-    departureTime: ride.departure_time,
+    arrivalTime: ride.arrival_time,
+    pickupTime: cairoClock(ride.departure_at),
     checkpoint: { name: cp.name, landmark: cp.landmark, area: cp.area, lat: cp.lat, lng: cp.lng },
     destination: dest,
     driver,

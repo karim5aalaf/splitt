@@ -11,9 +11,14 @@ export const TODAY_NOON = '2026-03-11T10:00:00Z';
 export const TODAY = '2026-03-11';
 export const TOMORROW = '2026-03-12';
 
-export function freshApp({ at = TODAY_NOON, maps = 'offline', phoneVerification = false, adminTwoFactor = false } = {}) {
+/** Late driver dispatch (rides open to drivers 2 h before pickup) has its own tests (dispatch.test.js). */
+export const DRIVER_VISIBLE_MINUTES = 120;
+
+export function freshApp({ at = TODAY_NOON, maps = 'offline', phoneVerification = false, adminTwoFactor = false, lateDispatch = false } = {}) {
   // Tests never touch the internet; map tests inject a fake network with setFetch.
   config.mapsProvider = maps;
+  // Most tests exercise other rules, so drivers may see matched rides at once (3-day window).
+  config.driverVisibleMinutes = lateDispatch ? DRIVER_VISIBLE_MINUTES : 3 * 24 * 60;
   config.googleMapsApiKey = '';
   // Sign-up SMS codes and admin 2FA have their own tests (security.test.js); elsewhere they're off.
   config.requirePhoneVerification = phoneVerification;

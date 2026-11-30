@@ -5,11 +5,11 @@ import { minutesOfDay } from '../lib/clock.js';
 export const slotGap = (a, b) => Math.abs(minutesOfDay(a) - minutesOfDay(b));
 
 /**
- * Time compatibility. The shared ride leaves at the TARGET's (posted) time. By default the joining
- * passenger must want exactly that slot; if they opted into flexible time (±15 / ±30 min), the
- * target's time may be within their window. The target sees the time before accepting.
+ * Time compatibility. The shared ride arrives at the TARGET's (posted) arrival time. By default the
+ * joining passenger must want exactly that slot; if they opted into flexible time (±15 / ±30 min),
+ * the target's time may be within their window. The target sees the time before accepting.
  */
-export const timeCompatible = (requester, target) => slotGap(requester.departure_time, target.departure_time) <= (requester.flex_minutes ?? 0);
+export const timeCompatible = (requester, target) => slotGap(requester.arrival_time, target.arrival_time) <= (requester.flex_minutes ?? 0);
 
 /** Women-only: if either request asks for it, both passengers must be female. */
 export function genderCompatible(requester, target, requesterGender, targetGender) {
@@ -37,8 +37,8 @@ export function assertPairCompatible(requester, target, genders = {}) {
   }
   if (!timeCompatible(requester, target)) {
     throw badRequest('TIME_MISMATCH', requester.flex_minutes
-      ? `This ride leaves at ${target.departure_time}, outside your ±${requester.flex_minutes} min flexibility.`
-      : 'Both passengers must have the same departure time. Turn on flexible time to match nearby times.');
+      ? `This ride arrives at ${target.arrival_time}, outside your ±${requester.flex_minutes} min flexibility.`
+      : 'Both passengers must have the same arrival time. Turn on flexible time to match nearby times.');
   }
   if (genders.requester && genders.target && !genderCompatible(requester, target, genders.requester, genders.target)) {
     throw badRequest('WOMEN_ONLY', 'This is a women-only ride.');

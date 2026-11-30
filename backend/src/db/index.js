@@ -14,9 +14,28 @@ export function openDb(file = config.dbFile) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  renameColumns(db); // before the schema, so its indexes find the new column names
   db.exec(fs.readFileSync(schemaPath, 'utf8'));
   migrate(db);
   return db;
+}
+
+/**
+ * Renamed columns. Passengers now choose the time they want to ARRIVE (owner decision), so
+ * "departure_time" became "arrival_time"; the pickup instant stays in shared_rides.departure_at.
+ * SQLite updates indexes that use a renamed column by itself.
+ */
+const RENAMES = [
+  ['ride_requests', 'departure_time', 'arrival_time'],
+  ['shared_rides', 'departure_time', 'arrival_time'],
+  ['recurring_bookings', 'departure_time', 'arrival_time'],
+];
+
+function renameColumns(d) {
+  for (const [table, from, to] of RENAMES) {
+    const cols = d.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (cols.includes(from) && !cols.includes(to)) d.exec(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`);
+  }
 }
 
 /** Columns added after the first release. ADD COLUMN is idempotent here: we skip existing ones. */
@@ -48,6 +67,12 @@ const MIGRATIONS = [
   ['users', 'failed_logins', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'locked_until', 'TEXT'],
   ['users', 'phone_verified_at', 'TEXT'],
+  // Arrival-time booking and late driver dispatch
+  ['ride_requests', 'est_duration_min', 'INTEGER'], // drive estimate, for the "pickup around" preview
+  ['shared_rides', 'arrival_at', 'TEXT'], // UTC: when the passengers want to arrive
+  ['shared_rides', 'drivers_notified_at', 'TEXT'], // when the ride was opened to drivers (2 h before pickup)
+  ['shared_rides', 'driver_bonus', 'INTEGER NOT NULL DEFAULT 0'], // piasters Splitt adds if no driver took it in time
+  ['shared_rides', 'bonus_offered_at', 'TEXT'],
 ];
 
 function migrate(d) {

@@ -13,7 +13,7 @@ export const PASSENGER_SERVICE_FEE_PIASTERS = 0;
 
 export const DEFAULT_TARIFF = Object.freeze({
   baseFare: 2500, // EGP 25
-  perKm: 900, // EGP 9 per road km
+  perKm: 600, // EGP 6 per road km (owner decision, launch tariff)
   minFare: 6000, // EGP 60
   roundTo: 500, // totals are rounded UP to the nearest EGP 5
 });

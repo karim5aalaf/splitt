@@ -15,7 +15,7 @@ import { useSession } from '../../../lib/session';
 import type { FeedItem, OwnRequest, Recurring } from '../../../lib/types';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const MINUTES = ['00', '15', '30', '45'];
+const MINUTES = ['00', '30']; // arrival times are 30-minute slots
 const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
 /** Where the passenger starts: a searched place, their GPS position, or just an area. */
@@ -54,8 +54,15 @@ export default function Book() {
   const startPoint = start?.lat != null && start.lng != null ? { lat: start.lat, lng: start.lng }
     : startArea?.lat != null && startArea.lng != null ? { lat: startArea.lat, lng: startArea.lng } : null;
 
-  const travelDate = date ?? meta.bookableDates[0];
+  const travelDate = date && meta.bookableDates.includes(date) ? date : meta.bookableDates[0];
   const time = hour == null ? null : `${String(hour).padStart(2, '0')}:${minute}`;
+  /** True when this arrival slot is less than 12 hours away (the server gives the first allowed slot per date). */
+  const tooSoon = (d: string, hhmm: string) => {
+    const first = meta.earliestSlotByDate?.[d];
+    return !first || hhmm < first;
+  };
+  const tomorrow = new Date(Date.parse(`${meta.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const dayHint = (d: string, _i: number) => (d === meta.today ? t('Today') : d === tomorrow ? t('Tomorrow') : undefined);
   const ready = !!(travelDate && time && dest && start) && (!repeat || days.length > 0);
   const popular = meta.destinations.slice(0, 6);
 
@@ -91,7 +98,7 @@ export default function Book() {
     try {
       if (repeat) {
         const recurring = await api.post<Recurring>('/passenger/recurring', {
-          destinationId: dest.id, areaId: start.area.id, departureTime: time, flexMinutes: flex, womenOnly, weekdays: days,
+          destinationId: dest.id, areaId: start.area.id, arrivalTime: time, flexMinutes: flex, womenOnly, weekdays: days,
         });
         const mine = await api.get<OwnRequest[]>('/passenger/requests');
         const posted = mine.find((r) => r.recurringId === recurring.id && r.status === 'open') ?? null;
@@ -99,7 +106,7 @@ export default function Book() {
         setResult({ request: posted, suggestedMatches, recurring });
       } else {
         const r = await api.post<{ request: OwnRequest; suggestedMatches: FeedItem[] }>('/passenger/requests', {
-          travelDate, departureTime: time, destinationId: dest.id, areaId: start.area.id, flexMinutes: flex, womenOnly, ...exact,
+          travelDate, arrivalTime: time, destinationId: dest.id, areaId: start.area.id, flexMinutes: flex, womenOnly, ...exact,
         });
         setResult(r);
       }
@@ -119,8 +126,8 @@ export default function Book() {
       <Screen>
         {result.recurring ? (
           <Banner tone="good" title={t('Repeating ride saved')}>
-            {t('Every {days} at {time}. We post it automatically on the day before each trip.', {
-              days: result.recurring.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep()), time: prettyTime(result.recurring.departureTime) })}
+            {t('Every {days}, arriving at {time}. We post each trip automatically 2 days before.', {
+              days: result.recurring.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep()), time: prettyTime(result.recurring.arrivalTime) })}
           </Banner>
         ) : null}
         {r ? (
@@ -130,7 +137,8 @@ export default function Book() {
             </Banner>
             <Card>
               <InfoRow label={t('Date')} value={prettyDate(r.travelDate)} />
-              <InfoRow label={t('Departure')} value={prettyTime(r.departureTime)} />
+              <InfoRow label={t('Arrive by')} value={prettyTime(r.arrivalTime)} />
+              {r.pickupTime ? <InfoRow label={t('Estimated pickup')} value={prettyTime(r.pickupTime)} strong /> : null}
               <InfoRow label={t('Destination')} value={r.destination.name} />
               <InfoRow label={t('Proposed checkpoint')} value={cp?.name ?? '—'} />
               {cp?.lat != null && cp.lng != null ? <MiniMap lat={cp.lat} lng={cp.lng} label={cp.name} height={150} /> : null}
@@ -162,10 +170,11 @@ export default function Book() {
           {repeat
             ? <InfoRow label={t('Repeats every')} value={days.map((d) => t(WEEKDAYS[d])).join(listSep())} />
             : <InfoRow label={t('Travel date')} value={prettyDate(travelDate)} />}
-          <InfoRow label={t('Departure time')} value={prettyTime(time!)} />
+          <InfoRow label={t('Arrive by')} value={prettyTime(time!)} strong />
           <InfoRow label={t('Flexibility')} value={flex ? t('±{n} min', { n: num(flex) }) : t('Exact time')} />
           {womenOnly ? <InfoRow label={t('Ride type')} value={t('Women only')} /> : null}
           <InfoRow label={t('Pickup')} value={t('A fixed public meeting point near you, on the way')} />
+          <InfoRow label={t('Pickup time')} value={t('Worked out for you, with a safety margin for traffic')} />
           <InfoRow label={t('You pay')} value={t('50% of the total fare')} strong />
           <InfoRow label={t('Payment')} value={user.paymentMethod === 'wallet' ? t('Splitt wallet') : t('Cash to the driver')} />
           <InfoRow label={t('Service fee')} value={t('None')} />
@@ -184,7 +193,7 @@ export default function Book() {
   return (
     <Screen>
       <H1>{t('Book a shared ride')}</H1>
-      <Muted>{t("Rides are booked the day before. Pick when and where you're going.")}</Muted>
+      <Muted>{t('Book 12 hours to 7 days ahead. Choose where you are going and when you want to arrive.')}</Muted>
       <Gap />
       {error ? <Banner tone="bad" title={t("Couldn't submit")}>{error}</Banner> : null}
 
@@ -243,10 +252,10 @@ export default function Book() {
       {/* ---------- 3 · When? ---------- */}
       <Text style={st.step}>{t('When?')}</Text>
       {!repeat ? (
-        <Chips value={travelDate} onChange={setDate}
-          options={meta.bookableDates.map((d) => ({ value: d, label: prettyDate(d), sub: t('Tomorrow') }))} />
+        <Chips value={travelDate} onChange={(d) => { setDate(d); if (time && tooSoon(d, time)) setHour(null); }}
+          options={meta.bookableDates.map((d, i) => ({ value: d, label: prettyDate(d), sub: dayHint(d, i) }))} />
       ) : null}
-      <Toggle label={t('Repeat every week')} hint={t('For regular trips such as university or work. Each ride is posted on the day before.')}
+      <Toggle label={t('Repeat every week')} hint={t('For regular trips such as university or work. Each trip is posted automatically 2 days before.')}
         value={repeat} onChange={(v) => { setRepeat(v); if (v && days.length === 0) setDays([weekdayOf(travelDate)]); }} />
       {repeat ? (
         <Chips multi label={t('On these days')} value={days}
@@ -254,29 +263,37 @@ export default function Book() {
           options={WEEKDAYS.map((w, i) => ({ value: i, label: t(w) }))} />
       ) : null}
 
-      <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 6 }}>{t('Departure time')}</Text>
+      <Text style={st.timeLabel}>{t('What time do you want to arrive?')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-        {HOURS.map((h) => (
-          <Pressable key={h} onPress={() => setHour(h)} accessibilityRole="button"
-            accessibilityLabel={prettyTime(`${String(h).padStart(2, '0')}:00`)} accessibilityState={{ selected: hour === h }}
-            style={{ width: 52, paddingVertical: 8, borderRadius: 8, alignItems: 'center', borderWidth: 1,
-              borderColor: hour === h ? colors.primary : colors.border, backgroundColor: hour === h ? colors.primary : '#fff' }}>
-            <Text style={{ color: hour === h ? '#fff' : colors.text, fontWeight: '600' }}>{num(h).padStart(2, num(0))}</Text>
-          </Pressable>
-        ))}
+        {HOURS.map((h) => {
+          // An hour is unavailable when even its :30 slot is less than 12 hours away (one-off bookings only).
+          const off = !repeat && tooSoon(travelDate, `${String(h).padStart(2, '0')}:30`);
+          const on = hour === h;
+          return (
+            <Pressable key={h} onPress={() => { setHour(h); if (!repeat && tooSoon(travelDate, `${String(h).padStart(2, '0')}:${minute}`)) setMinute('30'); }}
+              disabled={off} accessibilityRole="button"
+              accessibilityLabel={prettyTime(`${String(h).padStart(2, '0')}:00`)} accessibilityState={{ selected: on, disabled: off }}
+              style={[st.hour, on && st.hourOn, off && { opacity: 0.3 }]}>
+              <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '700' }}>{num(h).padStart(2, num(0))}</Text>
+            </Pressable>
+          );
+        })}
       </View>
-      <Chips value={minute} onChange={setMinute} options={MINUTES.map((m) => ({ value: m, label: `:${num(Number(m)).padStart(2, num(0))}` }))} />
-      {time ? <Badge tone="info" label={t('Departure {time}', { time: prettyTime(time) })} /> : null}
-      <Gap h={8} />
+      <Chips value={minute} onChange={(m) => { if (repeat || hour == null || !tooSoon(travelDate, `${String(hour).padStart(2, '0')}:${m}`)) setMinute(m); }}
+        options={MINUTES.map((m) => ({ value: m, label: `:${num(Number(m)).padStart(2, num(0))}` }))} />
+      {time ? <Badge tone="info" label={t('Arrive by {time}', { time: prettyTime(time) })} /> : null}
+      <Muted style={{ marginTop: 6, marginBottom: 12 }}>
+        {t('We work out your pickup time from this, with a safety margin for traffic. Rides must be booked at least {h} hours ahead.', { h: num(meta.bookingMinHoursAhead) })}
+      </Muted>
       <Chips label={t('How flexible are you?')} value={flex} onChange={setFlex}
-        options={[{ value: 0, label: t('Exact time') }, { value: 15, label: t('±15 min') }, { value: 30, label: t('±30 min') }]} />
-      {flex ? <Muted style={{ marginTop: -8, marginBottom: 12 }}>{t('You can join rides leaving up to {n} minutes before or after your time.', { n: num(flex) })}</Muted> : null}
+        options={[{ value: 0, label: t('Exact time') }, { value: 30, label: t('±30 min') }]} />
+      {flex ? <Muted style={{ marginTop: -8, marginBottom: 12 }}>{t('You can share rides arriving up to {n} minutes before or after your time.', { n: num(flex) })}</Muted> : null}
 
       {user.gender === 'female' ? (
         <Toggle label={t('Women only')} hint={t('Only match me with another female passenger.')} value={womenOnly} onChange={setWomenOnly} />
       ) : null}
 
-      {!ready ? <Muted style={{ marginBottom: 8 }}>{!dest ? t('Choose where you are going.') : !start ? t('Choose where you are coming from.') : !time ? t('Choose a departure time.') : t('Choose at least one day.')}</Muted> : null}
+      {!ready ? <Muted style={{ marginBottom: 8 }}>{!dest ? t('Choose where you are going.') : !start ? t('Choose where you are coming from.') : !time ? t('Choose an arrival time.') : t('Choose at least one day.')}</Muted> : null}
       <Button title={t('Review booking')} disabled={!ready} onPress={() => setPhase('review')} />
     </Screen>
   );
@@ -300,6 +317,9 @@ function Selected({ icon, title, sub, onChange }: { icon: IconName; title: strin
 
 const st = StyleSheet.create({
   step: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 8 },
+  timeLabel: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 7 },
+  hour: { width: 52, paddingVertical: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1.5, borderColor: colors.border, backgroundColor: '#fff' },
+  hourOn: { borderColor: colors.primary, backgroundColor: colors.primary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, maxWidth: '100%' },
   chipText: { color: colors.text, fontWeight: '600' },

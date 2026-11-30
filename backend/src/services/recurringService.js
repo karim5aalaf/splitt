@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { config } from '../config.js';
 import { all, one, run } from '../db/index.js';
-import { bookableDates, isValidSlot } from '../domain/bookingRules.js';
-import { now } from '../lib/clock.js';
+import { arrivalInstant, earliestBookable, isValidSlot } from '../domain/bookingRules.js';
+import { addDays, cairoDate, now } from '../lib/clock.js';
 import { AppError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
 import { assertCanBook, postRequest, suggestMatchesFor } from './passengerService.js';
@@ -10,15 +10,15 @@ import { getActiveArea, getActiveDestination } from './geoService.js';
 import { pendingFor } from './legalService.js';
 
 /**
- * Repeating bookings (phase 2). The previous-day rule still holds: a real ride request is posted
- * automatically at the start of the day BEFORE each trip (by the minute job), never earlier.
+ * Repeating bookings. A real ride request is posted automatically (by the minute job) a couple of
+ * days before each trip, so there is time to find a partner — always respecting the 12-hour rule.
  * Weekdays use 0 = Sunday … 6 = Saturday.
  */
 
 const schema = z.object({
   destinationId: z.coerce.number().int().positive(),
   areaId: z.coerce.number().int().positive(),
-  departureTime: z.string().refine(isValidSlot, 'Departure time must be a 15-minute slot.'),
+  arrivalTime: z.string().refine(isValidSlot, `Arrival time must be a ${config.slotMinutes}-minute slot.`),
   flexMinutes: z.coerce.number().int().refine((n) => config.flexOptions.includes(n)).default(0),
   womenOnly: z.boolean().default(false),
   weekdays: z.array(z.coerce.number().int().min(0).max(6)).min(1, 'Pick at least one day.'),
@@ -33,7 +33,7 @@ function view(r) {
   const dest = one('SELECT id, name FROM destinations WHERE id = ?', r.destination_id);
   const area = one('SELECT id, name FROM areas WHERE id = ?', r.area_id);
   return {
-    id: r.id, destination: dest, area, departureTime: r.departure_time, flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
+    id: r.id, destination: dest, area, arrivalTime: r.arrival_time, flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
     weekdays: r.weekdays.split(',').map(Number), isActive: !!r.is_active, lastPostedFor: r.last_generated_for, createdAt: r.created_at,
   };
 }
@@ -56,12 +56,12 @@ export function createRecurring(user, raw) {
   getActiveArea(input.areaId);
   if (input.womenOnly && user.gender !== 'female') throw badRequest('WOMEN_ONLY_FEMALE', 'Only female passengers can request a women-only ride.');
   const info = run(
-    `INSERT INTO recurring_bookings (passenger_id, destination_id, area_id, departure_time, flex_minutes, women_only, weekdays, created_at)
+    `INSERT INTO recurring_bookings (passenger_id, destination_id, area_id, arrival_time, flex_minutes, women_only, weekdays, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    user.id, input.destinationId, input.areaId, input.departureTime, input.flexMinutes, input.womenOnly ? 1 : 0,
+    user.id, input.destinationId, input.areaId, input.arrivalTime, input.flexMinutes, input.womenOnly ? 1 : 0,
     [...new Set(input.weekdays)].sort().join(','), now().toISOString());
   const id = Number(info.lastInsertRowid);
-  generateDue({ onlyId: id }); // post tomorrow's ride right away if tomorrow is one of the days
+  generateDue({ onlyId: id }); // post the next trips right away if they fall in the next couple of days
   return view(one('SELECT * FROM recurring_bookings WHERE id = ?', id));
 }
 
@@ -79,35 +79,44 @@ export function deleteRecurring(user, id) {
   return { ok: true };
 }
 
-/** Posts tomorrow's requests for every active repeating booking that covers tomorrow's weekday. */
+/**
+ * Posts upcoming trips (up to `recurringPostDaysAhead` days ahead) for every active repeating booking.
+ * A trip is posted once (last_generated_for remembers the latest travel date handled) and only while
+ * it is still at least 12 hours away.
+ */
 export function generateDue({ onlyId } = {}) {
-  const tomorrow = bookableDates()[0];
-  const wd = weekdayOf(tomorrow);
-  const rows = all(
-    `SELECT * FROM recurring_bookings WHERE is_active = 1 AND (last_generated_for IS NULL OR last_generated_for < ?) ${onlyId ? 'AND id = ?' : ''}`,
-    tomorrow, ...(onlyId ? [onlyId] : []));
+  const today = cairoDate();
+  const upcoming = [];
+  for (let d = 0; d <= config.recurringPostDaysAhead; d++) upcoming.push(addDays(today, d));
+  const rows = all(`SELECT * FROM recurring_bookings WHERE is_active = 1 ${onlyId ? 'AND id = ?' : ''}`, ...(onlyId ? [onlyId] : []));
   let posted = 0;
   for (const r of rows) {
-    if (!r.weekdays.split(',').map(Number).includes(wd)) continue;
-    run('UPDATE recurring_bookings SET last_generated_for = ? WHERE id = ?', tomorrow, r.id);
-    const user = one('SELECT * FROM users WHERE id = ?', r.passenger_id);
-    if (!user.is_active) continue;
-    if (pendingFor(user).length) {
-      notify(user.id, 'recurring_skipped', { date: tomorrow, reason: 'LEGAL_ACCEPTANCE_REQUIRED' }, { recurringId: r.id });
-      continue;
-    }
-    try {
-      const req = postRequest(user, {
-        travelDate: tomorrow, departureTime: r.departure_time, destinationId: r.destination_id, areaId: r.area_id,
-        flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
-      }, { recurringId: r.id });
-      const dest = one('SELECT name FROM destinations WHERE id = ?', r.destination_id).name;
-      notify(user.id, 'recurring_posted', { destination: dest, date: tomorrow, time: r.departure_time }, { requestId: req.id });
-      suggestMatchesFor(req);
-      posted++;
-    } catch (e) {
-      if (!(e instanceof AppError)) throw e;
-      notify(user.id, 'recurring_skipped', { date: tomorrow, reason: e.code }, { recurringId: r.id });
+    const days = r.weekdays.split(',').map(Number);
+    for (const date of upcoming) {
+      if (r.last_generated_for && date <= r.last_generated_for) continue;
+      if (!days.includes(weekdayOf(date))) continue;
+      if (arrivalInstant(date, r.arrival_time) < earliestBookable()) continue; // too close: wait for the next one
+      run('UPDATE recurring_bookings SET last_generated_for = ? WHERE id = ?', date, r.id);
+      r.last_generated_for = date;
+      const user = one('SELECT * FROM users WHERE id = ?', r.passenger_id);
+      if (!user.is_active) break;
+      if (pendingFor(user).length) {
+        notify(user.id, 'recurring_skipped', { date, reason: 'LEGAL_ACCEPTANCE_REQUIRED' }, { recurringId: r.id });
+        continue;
+      }
+      try {
+        const req = postRequest(user, {
+          travelDate: date, arrivalTime: r.arrival_time, destinationId: r.destination_id, areaId: r.area_id,
+          flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
+        }, { recurringId: r.id });
+        const dest = one('SELECT name FROM destinations WHERE id = ?', r.destination_id).name;
+        notify(user.id, 'recurring_posted', { destination: dest, date, time: r.arrival_time }, { requestId: req.id });
+        suggestMatchesFor(req);
+        posted++;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e;
+        notify(user.id, 'recurring_skipped', { date, reason: e.code }, { recurringId: r.id });
+      }
     }
   }
   return posted;

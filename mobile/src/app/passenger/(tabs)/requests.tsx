@@ -39,7 +39,7 @@ export default function Requests() {
         <Muted>{genderLabel(j.otherPassenger.gender)} · {t('from {area}', { area: j.otherArea.name })}{j.otherPassenger.verified ? ` · ${t('ID verified')}` : ''}</Muted>
         <Muted>{reputationText(j.otherPassenger.reputation)}</Muted>
         <InfoRow label={t('Destination')} value={j.destination.name} />
-        <InfoRow label={t('When')} value={`${prettyDate(j.travelDate)} · ${prettyTime(j.departureTime)}`} />
+        <InfoRow label={t('When')} value={`${prettyDate(j.travelDate)} · ${t('Arrive by {time}', { time: prettyTime(j.arrivalTime) })}`} />
         <InfoRow label={t('Meeting checkpoint')} value={j.proposedCheckpoint.name} />
         <InfoRow label={t('Each passenger pays')} value={egp(j.fare.perPassenger)} strong />
         {j.status === 'pending' && j.direction === 'incoming' ? (

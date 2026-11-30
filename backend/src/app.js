@@ -6,7 +6,7 @@ import multer from 'multer';
 import { ZodError } from 'zod';
 import { config } from './config.js';
 import { all, one } from './db/index.js';
-import { allSlots, bookableDates } from './domain/bookingRules.js';
+import { allSlots, arrivalInstant, bookableDates, earliestBookable } from './domain/bookingRules.js';
 import { PLATFORM_FEE_PIASTERS, toEgp } from './domain/fare.js';
 import { cairoDate, now } from './lib/clock.js';
 import { AppError, forbidden, unauthorized } from './lib/errors.js';
@@ -121,11 +121,18 @@ export function createApp() {
       timezone: config.timezone,
       today: cairoDate(),
       bookableDates: bookableDates(),
-      departureSlots: allSlots(),
+      arrivalSlots: allSlots(),
       slotMinutes: config.slotMinutes,
+      // Booking window: at least 12 hours before the arrival time, up to 7 days ahead.
+      earliestBookableAt: earliestBookable().toISOString(),
+      // First arrival slot still bookable on each date (Cairo time), so the app can grey out the rest.
+      earliestSlotByDate: Object.fromEntries(bookableDates().map((d) => [d, allSlots().find((s) => arrivalInstant(d, s) >= earliestBookable())])),
+      bookingMinHoursAhead: config.bookingMinHoursAhead,
+      bookingMaxDaysAhead: config.bookingMaxDaysAhead,
       platformFeePerRide: toEgp(PLATFORM_FEE_PIASTERS),
       checkpointArrivalLeadMinutes: config.checkpointArrivalLeadMinutes,
       passengerArrivalLeadMinutes: config.passengerArrivalLeadMinutes,
+      driverVisibleMinutes: config.driverVisibleMinutes,
       driverAcceptCutoffMinutes: config.driverAcceptCutoffMinutes,
       areas: all('SELECT id, name, governorate, center_lat AS lat, center_lng AS lng FROM areas WHERE is_active = 1 ORDER BY name'),
       // Popular destinations shown as quick picks; any other place is found through map search.

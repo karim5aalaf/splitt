@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { all, one, run, tx } from '../db/index.js';
 import { PLATFORM_FEE_PIASTERS, toEgp } from '../domain/fare.js';
+import { cairoClock } from '../domain/schedule.js';
 import { vehicleFits } from '../domain/seating.js';
 import { addMinutes, now } from '../lib/clock.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
-import { eligibleDriverIds, getRideOr404, logEvent } from './rideService.js';
+import { eligibleDriverIds, getRideOr404, logEvent, visibleToDrivers } from './rideService.js';
 import { runExpiry } from './expiryService.js';
 import { rideView } from './views.js';
 import { balanceOf, settleRide } from './walletService.js';
@@ -40,7 +41,10 @@ function conflictingRide(driverId, ride) {
 
 const acceptDeadline = (ride) => addMinutes(new Date(ride.departure_at), -config.driverAcceptCutoffMinutes);
 
-/** Stage 7: confirmed passenger pairs this driver can take. */
+/**
+ * Stage 7: confirmed passenger pairs this driver can take. A ride appears only from 2 hours before
+ * pickup (late dispatch: no backup drivers or day-ahead confirmations needed) until 30 minutes before.
+ */
 export function listAvailable(user) {
   assertApprovedDriver(user);
   runExpiry();
@@ -54,7 +58,7 @@ export function listAvailable(user) {
      ORDER BY r.departure_at, r.id`,
     user.id, user.id,
   )
-    .filter((r) => acceptDeadline(r) > now())
+    .filter((r) => visibleToDrivers(r) && acceptDeadline(r) > now())
     .filter((r) => vehicleFits(vehicle, r.required_front_seats, r.required_rear_seats))
     .map((r) => ({ ...rideView(r, user), acceptBy: acceptDeadline(r).toISOString(), timeConflict: !!conflictingRide(user.id, r) }));
 }
@@ -62,7 +66,7 @@ export function listAvailable(user) {
 function getDriverVisibleRide(user, id) {
   const ride = getRideOr404(id);
   if (ride.driver_id === user.id) return ride;
-  if (ride.status === 'awaiting_driver' && eligibleDriverIds(ride).includes(user.id)) return ride;
+  if (ride.status === 'awaiting_driver' && visibleToDrivers(ride) && eligibleDriverIds(ride).includes(user.id)) return ride;
   throw forbidden('NOT_AVAILABLE', 'This ride is not available to you.');
 }
 
@@ -71,8 +75,6 @@ export function getRide(user, id) {
   const ride = getDriverVisibleRide(user, id);
   return { ...rideView(ride, user), acceptBy: acceptDeadline(ride).toISOString() };
 }
-
-const cairoClock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: config.timezone, hour: '2-digit', minute: '2-digit' });
 
 /** Stage 8: driver accepts. Conditional update makes the first driver win; others get a conflict. */
 export function acceptRide(user, id) {
@@ -86,9 +88,10 @@ export function acceptRide(user, id) {
     if (one('SELECT 1 FROM driver_ride_rejections WHERE ride_id = ? AND driver_id = ?', ride.id, user.id)) {
       throw conflict('ALREADY_DECLINED', 'You already declined this ride.');
     }
+    if (!visibleToDrivers(ride)) throw conflict('NOT_OPEN_YET', 'Rides open to drivers 2 hours before pickup.');
     if (acceptDeadline(ride) <= now()) throw conflict('TOO_LATE', 'It is too late to accept this ride.');
     const clash = conflictingRide(user.id, ride);
-    if (clash) throw conflict('DRIVER_BUSY', `This ride overlaps with your ride at ${clash.departure_time} on ${clash.travel_date}.`);
+    if (clash) throw conflict('DRIVER_BUSY', `This ride overlaps with your ride picking up at ${cairoClock(clash.departure_at)} on ${clash.travel_date}.`);
 
     const ch = run(
       `UPDATE shared_rides SET status = 'driver_assigned', driver_id = ?, driver_assigned_at = ?
@@ -101,7 +104,7 @@ export function acceptRide(user, id) {
     for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) {
       notify(pid, 'ride_confirmed', {
         driver: d.full_name, car: `${d.vehicle_color} ${d.vehicle_make} ${d.vehicle_model}`, plate: d.plate_number,
-        checkpoint: cp.name, date: ride.travel_date, time: ride.departure_time,
+        checkpoint: cp.name, date: ride.travel_date, time: cairoClock(ride.departure_at),
       }, { rideId: ride.id });
     }
     notify(user.id, 'ride_assigned', { checkpoint: cp.name, arriveBy: cairoClock(ride.checkpoint_arrival_at), date: ride.travel_date }, { rideId: ride.id });
@@ -203,6 +206,11 @@ export function tripAction(user, id, action) {
       const { feeFromWallet } = settleRide({ ...ride, driver_id: user.id }, seats);
       run('INSERT INTO platform_fees (ride_id, driver_id, amount, status, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?)',
         ride.id, user.id, PLATFORM_FEE_PIASTERS, feeFromWallet ? 'settled' : 'due', ts(), feeFromWallet ? ts() : null);
+      // Late-dispatch bonus (no driver took it 45 min before pickup): paid by Splitt into the driver's wallet.
+      if (ride.driver_bonus > 0) {
+        run("INSERT INTO wallet_transactions (user_id, ride_id, kind, amount, reference, created_at) VALUES (?, ?, 'adjustment', ?, 'driver bonus', ?)",
+          user.id, ride.id, ride.driver_bonus, ts());
+      }
       run(`UPDATE ride_requests SET status = 'completed', updated_at = ? WHERE id IN (?, ?)`, ts(), ride.request_a_id, ride.request_b_id);
       notify(user.id, 'ride_status_changed',
         { status: 'driver_completed', fare: toEgp(ride.total_fare), fee: toEgp(ride.platform_fee), net: toEgp(ride.driver_net) },
@@ -229,7 +237,7 @@ export function earnings(user) {
      FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? AND r.status = 'completed'`,
     user.id);
   const recent = all(
-    `SELECT r.id, r.travel_date, r.departure_time, r.total_fare, r.driver_net, f.amount AS fee, f.status AS fee_status
+    `SELECT r.id, r.travel_date, r.arrival_time, r.departure_at, r.driver_bonus, r.total_fare, r.driver_net, f.amount AS fee, f.status AS fee_status
      FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? ORDER BY r.completed_at DESC LIMIT 50`,
     user.id);
   return {
@@ -242,8 +250,8 @@ export function earnings(user) {
     feePerRide: toEgp(PLATFORM_FEE_PIASTERS),
     walletBalance: toEgp(balanceOf(user.id)),
     rides: recent.map((r) => ({
-      rideId: r.id, travelDate: r.travel_date, departureTime: r.departure_time,
-      total: toEgp(r.total_fare), fee: toEgp(r.fee), net: toEgp(r.driver_net), feeStatus: r.fee_status,
+      rideId: r.id, travelDate: r.travel_date, arrivalTime: r.arrival_time, pickupTime: cairoClock(r.departure_at),
+      total: toEgp(r.total_fare), fee: toEgp(r.fee), net: toEgp(r.driver_net), bonus: toEgp(r.driver_bonus ?? 0), feeStatus: r.fee_status,
     })),
   };
 }

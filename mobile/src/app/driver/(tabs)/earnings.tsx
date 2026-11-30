@@ -8,7 +8,7 @@ import { useLoader } from '../../../lib/session';
 
 interface Earnings {
   completedRides: number; grossFares: number; platformFees: number; netEarnings: number; feesDue: number; feePerRide: number; walletBalance: number;
-  rides: { rideId: number; travelDate: string; departureTime: string; total: number; fee: number; net: number; feeStatus: 'due' | 'settled' }[];
+  rides: { rideId: number; travelDate: string; arrivalTime: string; pickupTime: string; total: number; fee: number; net: number; bonus: number; feeStatus: 'due' | 'settled' }[];
 }
 
 export default function DriverEarnings() {
@@ -38,7 +38,7 @@ export default function DriverEarnings() {
           {data.rides.map((r) => (
             <Card key={r.rideId}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Text style={{ fontWeight: '700', color: colors.text }}>{prettyDate(r.travelDate)} · {prettyTime(r.departureTime)}</Text>
+                <Text style={{ fontWeight: '700', color: colors.text }}>{prettyDate(r.travelDate)} · {prettyTime(r.pickupTime)}</Text>
                 <Badge label={r.feeStatus === 'due' ? t('Fee due') : t('Fee settled')} tone={r.feeStatus === 'due' ? 'warn' : 'good'} />
               </Row>
               <InfoRow label={t('Fare')} value={egp(r.total)} />

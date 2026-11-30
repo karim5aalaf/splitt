@@ -57,7 +57,7 @@ describe('Splitt Test Run checklist', () => {
   let ahmedReq, nourReq, omarRide, womenRide;
 
   it('demo data matches the checklist', async () => {
-    const reqs = sql.one("SELECT json_group_array(u.phone || ' ' || r.departure_time || ' ' || r.travel_date) AS j FROM ride_requests r JOIN users u ON u.id = r.passenger_id WHERE r.status = 'open'").j;
+    const reqs = sql.one("SELECT json_group_array(u.phone || ' ' || r.arrival_time || ' ' || r.travel_date) AS j FROM ride_requests r JOIN users u ON u.id = r.passenger_id WHERE r.status = 'open'").j;
     assert.ok(reqs.includes(`01011111111 09:00 ${TOMORROW}`), reqs);
     assert.ok(reqs.includes(`01044444444 08:30 ${TOMORROW}`), reqs);
     ahmedReq = sql.one('SELECT id FROM ride_requests WHERE passenger_id = ?', ids.user(PHONES.ahmed)).id;
@@ -83,7 +83,7 @@ describe('Splitt Test Run checklist', () => {
     assert.equal(reg.user.verificationStatus, 'pending');
     assert.equal(reg.user.phoneVerified, true);
     assert.deepEqual(reg.user.missingDocuments, ['national_id_front', 'national_id_back']);
-    assert.equal(code(await as(api, t.laila).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA() })), 'NOT_VERIFIED');
+    assert.equal(code(await as(api, t.laila).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA() })), 'NOT_VERIFIED');
     assert.equal(code(await as(api, t.admin).post(`/admin/users/${reg.user.id}/verification`).send({ status: 'approved' })), 'DOCUMENTS_MISSING', 'no approval without documents');
 
     // A5 documents: a real photo for the front, the test-mode sample for the back.
@@ -132,15 +132,15 @@ describe('Splitt Test Run checklist', () => {
 
   it('C · booking, rules, flexible time, reject/accept, distant areas, seats and fare', async () => {
     // C1 Omar books MSA 09:00 → Ahmed's trip is suggested
-    const omar = ok(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA() }), 201);
+    const omar = ok(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA() }), 201);
     assert.ok(omar.request.proposedCheckpoint);
     assert.ok(omar.request.estimatedFare ?? omar.request.fare ?? true);
     assert.ok(omar.suggestedMatches.some((m) => m.id === ahmedReq), 'Ahmed is suggested');
     // C2 rules
-    assert.equal(code(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:30', destinationId: MSA() })), 'OVERLAPPING_REQUEST');
-    assert.equal(code(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TODAY_NOON.slice(0, 10), departureTime: '20:00', destinationId: MSA() })), 'SAME_DAY_NOT_ALLOWED');
+    assert.equal(code(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:30', destinationId: MSA() })), 'OVERLAPPING_REQUEST');
+    assert.equal(code(await as(api, t.omar).post('/passenger/requests').send({ travelDate: TODAY_NOON.slice(0, 10), arrivalTime: '20:00', destinationId: MSA() })), 'TOO_SOON');
     // C3 flexible time
-    const mariam = ok(await as(api, t.mariam).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:30', flexMinutes: 30, destinationId: MSA() }), 201);
+    const mariam = ok(await as(api, t.mariam).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:30', flexMinutes: 30, destinationId: MSA() }), 201);
     assert.ok(mariam.suggestedMatches.some((m) => m.id === ahmedReq), 'Ahmed within ±30 min');
     // C4 Mariam asks, Ahmed rejects
     const pv = ok(await as(api, t.mariam).get('/passenger/join-requests/preview').query({ targetRequestId: ahmedReq }));
@@ -202,7 +202,7 @@ describe('Splitt Test Run checklist', () => {
   });
 
   it('E · women-only ride, first no-show warning, second no-show charged and blocks booking', async () => {
-    const book = (tok, time) => as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: time, destinationId: MSA(), womenOnly: true });
+    const book = (tok, time) => as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: time, destinationId: MSA(), womenOnly: true });
     const mariamBefore = balance(PHONES.mariam);
     const m = ok(await book(t.mariam, '11:00'), 201).request;
     assert.ok((await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: m.id })).status >= 400, 'men cannot join');
@@ -240,10 +240,10 @@ describe('Splitt Test Run checklist', () => {
     const owed = -balance(PHONES.salma);
     assert.equal(owed, ride2.fare.perPassenger * 100, 'Salma owes half the fare');
     ok(await as(api, t.mariam).post(`/passenger/rides/${ride2.id}/solo`).send({ accept: false }));
-    assert.equal(code(await as(api, t.salma).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '17:00', destinationId: MSA() })), 'OUTSTANDING_BALANCE');
+    assert.equal(code(await as(api, t.salma).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '17:00', destinationId: MSA() })), 'OUTSTANDING_BALANCE');
     ok(await as(api, t.salma).post('/wallet/topups').send({ amount: owed / 100 }), 201);
     assert.equal(balance(PHONES.salma), 0);
-    ok(await as(api, t.salma).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '17:00', destinationId: MSA() }), 201);
+    ok(await as(api, t.salma).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '17:00', destinationId: MSA() }), 201);
   });
 
   it('F · passenger cancels a matched ride, driver withdraws, another rejects', async () => {
@@ -272,7 +272,7 @@ describe('Splitt Test Run checklist', () => {
 
   it('G · repeating trip, wallet, notifications, legal documents', async () => {
     const wd = new Date(`${TOMORROW}T12:00:00Z`).getUTCDay();
-    const rec = ok(await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '15:00', weekdays: [wd] }), 201);
+    const rec = ok(await as(api, t.ahmed).post('/passenger/recurring').send({ destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '15:00', weekdays: [wd] }), 201);
     assert.equal(ok(await as(api, t.ahmed).post(`/passenger/recurring/${rec.id}/pause`)).isActive, false);
     assert.equal(ok(await as(api, t.ahmed).post(`/passenger/recurring/${rec.id}/resume`)).isActive, true);
     const before = balance(PHONES.mariam);
@@ -293,7 +293,7 @@ describe('Splitt Test Run checklist', () => {
     const cps = ok(await as(api, t.admin).get('/admin/checkpoints'));
     const cp = cps.find((c) => c.name === 'Al Hosary Mosque – Main Gate');
     ok(await as(api, t.admin).patch(`/admin/checkpoints/${cp.id}`).send({ isActive: false }));
-    const j = await as(api, t.laila).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '19:00', destinationId: MSA() });
+    const j = await as(api, t.laila).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '19:00', destinationId: MSA() });
     assert.notEqual(ok(j, 201).request.proposedCheckpoint.id, cp.id, 'disabled point never used');
     const dests = ok(await as(api, t.admin).get('/admin/destinations'));
     const cu = dests.find((d) => d.name === 'Cairo University');

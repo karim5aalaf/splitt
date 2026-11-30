@@ -24,7 +24,7 @@ export default function AdminRides() {
               <Badge label={t(RIDE_STATUS[r.status].label)} tone={RIDE_STATUS[r.status].tone} />
               {r.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
             </Row>
-            <Muted>#{r.id} · {prettyDate(r.travelDate)} {prettyTime(r.departureTime)}</Muted>
+            <Muted>#{r.id} · {prettyDate(r.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(r.pickupTime), a: prettyTime(r.arrivalTime) })}</Muted>
           </Row>
           <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {r.destination.name}</Text>
           <InfoRow label={t('Passengers')} value={r.seating.map((p) => `${p.name} (${seatLabel(p.seat)}${p.boardStatus === 'no_show' ? `, ${t('No-show')}` : ''})`).join(listSep())} />

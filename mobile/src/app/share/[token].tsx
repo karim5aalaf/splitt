@@ -27,7 +27,7 @@ export default function SharedTripPage() {
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text, marginTop: 10 }}>
           {t('{name} is travelling to {dest}', { name: trip.sharedBy, dest: trip.destination.name })}
         </Text>
-        <Muted>{prettyDate(trip.travelDate)} · {prettyTime(trip.departureTime)}</Muted>
+        <Muted>{prettyDate(trip.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(trip.pickupTime), a: prettyTime(trip.arrivalTime) })}</Muted>
       </Card>
       <Card>
         <SectionTitle>{t('Meeting checkpoint')}</SectionTitle>

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
-import { bookableDates } from '../domain/bookingRules.js';
+import { firstBookableDateFor } from '../domain/bookingRules.js';
 import { now } from '../lib/clock.js';
 import { encrypt } from '../lib/fileCrypto.js';
 import { SAMPLE_DOC_NAMES, samplePdf } from '../lib/sampleDocument.js';
@@ -139,11 +139,12 @@ export function seed({ demoRequests = true, demoDocuments = demoRequests } = {})
     run("UPDATE users SET payment_method = 'wallet' WHERE id = ?", mariam);
     run("INSERT INTO wallet_transactions (user_id, kind, amount, reference, created_at) VALUES (?, 'topup', 30000, 'seed', ?)", mariam, stamp);
 
-    const tomorrow = bookableDates()[0];
+    // Demo trips arrive at 08:30 / 09:00 on the first day that is still at least 12 hours away (usually tomorrow).
+    const day = firstBookableDateFor('08:30');
     const dest = (name) => one('SELECT id FROM destinations WHERE name = ?', name).id;
     const user = (phone) => one('SELECT * FROM users WHERE phone = ?', phone);
-    postRequest(user('01011111111'), { travelDate: tomorrow, departureTime: '09:00', destinationId: dest('MSA University') });
-    postRequest(user('01044444444'), { travelDate: tomorrow, departureTime: '08:30', destinationId: dest('American University in Cairo (AUC)') });
+    postRequest(user('01011111111'), { travelDate: day, arrivalTime: '09:00', destinationId: dest('MSA University') });
+    postRequest(user('01044444444'), { travelDate: day, arrivalTime: '08:30', destinationId: dest('American University in Cairo (AUC)') });
   }
 }
 

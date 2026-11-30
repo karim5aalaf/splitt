@@ -26,7 +26,7 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{r.destination.name}</Text>
           <Row style={{ gap: 5, marginTop: 2 }}>
             <Icon name="clock" size={14} color={colors.muted} />
-            <Muted>{prettyTime(r.departureTime)} · {t('from {area}', { area: r.area.name })}</Muted>
+            <Muted>{t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · {t('from {area}', { area: r.area.name })}</Muted>
           </Row>
         </View>
       </Row>
@@ -69,7 +69,7 @@ function RecurringCard({ r, onChanged }: { r: Recurring; onChanged: () => void }
         <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{r.destination.name}</Text>
         <Badge label={r.isActive ? t('Active') : t('Paused')} tone={r.isActive ? 'good' : 'neutral'} />
       </Row>
-      <Muted>{r.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep())} · {prettyTime(r.departureTime)} · {t('from {area}', { area: r.area.name })}</Muted>
+      <Muted>{r.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep())} · {t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · {t('from {area}', { area: r.area.name })}</Muted>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Button small variant="secondary" title={r.isActive ? t('Pause') : t('Resume')} onPress={async () => {
           await api.post(`/passenger/recurring/${r.id}/${r.isActive ? 'pause' : 'resume'}`);
@@ -105,8 +105,8 @@ export default function MyTrips() {
         <View style={st.hero}>
           <HeroBackdrop />
           <Text style={st.heroHi}>{t('Hi {name}', { name: user.fullName.split(' ')[0] })}</Text>
-          <Text style={[st.heroTitle, tracking(-0.3)]}>{t('Booking is open for {date}', { date: prettyDate(tomorrow) })}</Text>
-          <Text style={st.heroBody}>{t("Rides are booked the day before. Same-day bookings aren't possible.")}</Text>
+          <Text style={[st.heroTitle, tracking(-0.3)]}>{t('Where are you going next?')}</Text>
+          <Text style={st.heroBody}>{t('Book 12 hours to 7 days ahead. Choose when you want to arrive; we work out your pickup time.')}</Text>
           <PressableScale onPress={() => router.push('/passenger/book')} style={st.heroBtn} accessibilityRole="button">
             <Icon name="plus" size={19} color={colors.primaryDark} />
             <Text style={st.heroBtnText}>{t('Book a shared ride')}</Text>
@@ -116,7 +116,7 @@ export default function MyTrips() {
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
       {data && reqs.length === 0 && data.recurring.length === 0
-        ? <Empty icon="car" title={t('No trips yet')} body={t("Book tomorrow's trip and we'll show you passengers going the same way.")} /> : null}
+        ? <Empty icon="car" title={t('No trips yet')} body={t("Book a trip and we'll show you passengers going the same way.")} /> : null}
       {active.length > 0 ? <SectionTitle>{t('Upcoming')}</SectionTitle> : null}
       {active.map((r) => <RequestCard key={r.id} r={r} onChanged={reload} />)}
       {data?.recurring.length ? <SectionTitle>{t('Repeating rides')}</SectionTitle> : null}

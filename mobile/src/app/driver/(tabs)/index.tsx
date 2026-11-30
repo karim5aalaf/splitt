@@ -51,7 +51,9 @@ export default function DriverRequests() {
             <Muted>{prettyDate(r.travelDate)}</Muted>
           </Row>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {r.destination.name}</Text>
-          <InfoRow label={t('Departure')} value={prettyTime(r.departureTime)} />
+          <InfoRow label={t('Pickup')} value={prettyTime(r.pickupTime)} strong />
+          <InfoRow label={t('Passengers arrive by')} value={prettyTime(r.arrivalTime)} />
+          {r.driverBonus ? <InfoRow label={t('Splitt bonus')} value={'+' + egp(r.driverBonus)} strong /> : null}
           <InfoRow label={t('Arrive at checkpoint by')} value={cairoTime(r.checkpointArrivalAt)} strong />
           <InfoRow label={t('Distance')} value={t('~{km} km · ~{min} min', { km: num(r.distanceKm), min: num(r.estDurationMin) })} />
           <InfoRow label={t('Passengers')} value={r.seating.map((p) => `${genderLabel(p.gender)} (${seatLabel(p.seat)})`).join(' · ')} />

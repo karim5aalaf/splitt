@@ -14,7 +14,7 @@ function BoardingCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
   const mark = async (pid: number, outcome: 'board' | 'no-show', name: string) => {
     if (outcome === 'no-show') {
       const ok = await confirm(t('Mark {name} as no-show?', { name }),
-        t('Only do this after the departure time and after calling the passenger. The other passenger will then choose to pay the full fare or cancel the trip.'),
+        t('Only do this after the pickup time and after calling the passenger. The other passenger will then choose to pay the full fare or cancel the trip.'),
         t('Mark no-show'), true);
       if (!ok) return;
     }

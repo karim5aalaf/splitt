@@ -34,7 +34,7 @@ for (const k of ['Top-up', 'Ride share reserved', 'Reservation released', 'Ride 
   'Splitt fee', 'Payout', 'Adjustment', 'no driver', 'no match', 'partner cancelled', 'cancelled by you',
   'Passenger cancelled', 'Passenger cancelled their booking', 'Base', 'Per km', 'Minimum', 'Round up to',
   'partner no show', 'all no show', 'driver no show', 'Terms of Use', 'Privacy Policy', 'Driver Partner Agreement',
-  'Rides are booked the day before and start from fixed checkpoints.',
+  'Rides are booked 12 hours to 7 days ahead and start from fixed checkpoints.',
   'Fares are split 50/50 between the two passengers with no passenger service fee. Drivers pay Splitt a fixed EGP 5 per completed ride.',
   'If your partner does not come, you choose: travel alone and pay the full fare, or cancel at no cost.',
   'A first no-show is a warning. From the second no-show, half of the fare is charged.',

@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS ride_requests (
   destination_id         INTEGER NOT NULL REFERENCES destinations(id),
   area_id                INTEGER NOT NULL REFERENCES areas(id),
   travel_date            TEXT NOT NULL,          -- YYYY-MM-DD (Cairo)
-  departure_time         TEXT NOT NULL,          -- HH:MM, 15-minute slot
+  arrival_time           TEXT NOT NULL,          -- HH:MM, 30-minute slot: when the passenger wants to ARRIVE
   pickup_lat             REAL,                   -- optional approximate location
   pickup_lng             REAL,
   proposed_checkpoint_id INTEGER REFERENCES checkpoints(id),
@@ -118,9 +118,9 @@ CREATE TABLE IF NOT EXISTS ride_requests (
   updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_request_active_slot
-  ON ride_requests (passenger_id, travel_date, departure_time) WHERE status IN ('open','matched');
+  ON ride_requests (passenger_id, travel_date, arrival_time) WHERE status IN ('open','matched');
 CREATE INDEX IF NOT EXISTS ix_request_search
-  ON ride_requests (status, travel_date, destination_id, departure_time);
+  ON ride_requests (status, travel_date, destination_id, arrival_time);
 
 CREATE TABLE IF NOT EXISTS match_requests (
   id                     INTEGER PRIMARY KEY,
@@ -146,8 +146,8 @@ CREATE TABLE IF NOT EXISTS shared_rides (
   destination_id        INTEGER NOT NULL REFERENCES destinations(id),
   checkpoint_id         INTEGER NOT NULL REFERENCES checkpoints(id),
   travel_date           TEXT NOT NULL,
-  departure_time        TEXT NOT NULL,
-  departure_at          TEXT NOT NULL,          -- UTC ISO instant
+  arrival_time        TEXT NOT NULL,
+  departure_at          TEXT NOT NULL,          -- UTC: pickup (the car leaves the meeting point), worked back from the arrival time
   checkpoint_arrival_at TEXT NOT NULL,          -- driver must be at checkpoint by this instant
   distance_km           REAL NOT NULL,
   est_duration_min      INTEGER NOT NULL,
@@ -252,7 +252,7 @@ CREATE TABLE IF NOT EXISTS recurring_bookings (
   passenger_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   destination_id     INTEGER NOT NULL REFERENCES destinations(id),
   area_id            INTEGER NOT NULL REFERENCES areas(id),
-  departure_time     TEXT NOT NULL,
+  arrival_time     TEXT NOT NULL,
   flex_minutes       INTEGER NOT NULL DEFAULT 0,
   women_only         INTEGER NOT NULL DEFAULT 0,
   weekdays           TEXT NOT NULL,             -- comma list, 0 = Sunday … 6 = Saturday

@@ -7,7 +7,7 @@ after(() => setNow(null));
 
 const MSA = () => ids.dest('MSA University');
 const book = (api, tok, body = {}) =>
-  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, departureTime: '09:00', destinationId: MSA(), ...body });
+  as(api, tok).post('/passenger/requests').send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: MSA(), ...body });
 const notes = (phone, type) => sql.one('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND type = ?', ids.user(phone), type).n;
 const balance = (phone) => sql.one('SELECT COALESCE(SUM(amount),0) AS b FROM wallet_transactions WHERE user_id = ?', ids.user(phone)).b;
 
@@ -24,36 +24,40 @@ async function pair(body = {}) {
   return r.body;
 }
 
+/** Accepts the ride and marks arrival 15 minutes before the planned pickup. */
 async function runToArrived(rideId) {
   assert.equal((await as(api, t.mahmoud).post(`/driver/rides/${rideId}/accept`)).status, 200);
-  setNow(`${TOMORROW}T06:45:00Z`); // 08:45 Cairo on the travel day
+  const pickup = new Date(sql.one('SELECT departure_at FROM shared_rides WHERE id = ?', rideId).departure_at);
+  setNow(new Date(pickup.getTime() - 15 * 60_000).toISOString());
   assert.equal((await as(api, t.mahmoud).post(`/driver/rides/${rideId}/arrive`)).status, 200);
 }
 
-describe('flexible departure time', () => {
-  it('lets a passenger with ±15 min flexibility join a nearby slot; the ride keeps the posted time', async () => {
-    const a = (await book(api, t.ahmed)).body.request;
-    const strict = (await book(api, t.omar, { departureTime: '09:15' })).body.request;
+describe('flexible arrival time', () => {
+  it('lets a passenger with ±30 min flexibility join the next slot; the ride keeps the posted arrival time', async () => {
+    const a = (await book(api, t.ahmed)).body.request; // arrive 09:00
+    const strict = (await book(api, t.omar, { arrivalTime: '09:30' })).body.request;
     const no = await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: a.id, myRequestId: strict.id });
     assert.equal(no.body.error.code, 'TIME_MISMATCH');
     await as(api, t.omar).post(`/passenger/requests/${strict.id}/cancel`);
 
-    const flex = await book(api, t.omar, { departureTime: '09:15', flexMinutes: 15 });
+    const flex = await book(api, t.omar, { arrivalTime: '09:30', flexMinutes: 30 });
     assert.equal(flex.body.suggestedMatches.length, 1, 'flexible request sees the 09:00 ride');
-    assert.equal(flex.body.suggestedMatches[0].pairPreview.minutesFromMyTime, 15);
+    assert.equal(flex.body.suggestedMatches[0].pairPreview.minutesFromMyTime, 30);
+    assert.match(flex.body.suggestedMatches[0].pairPreview.pickupTime, /^0[78]:\d\d$/, 'shows the pickup time before asking');
     const j = await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: a.id, myRequestId: flex.body.request.id });
     assert.equal(j.status, 201, JSON.stringify(j.body));
     const ride = (await as(api, t.ahmed).post(`/passenger/join-requests/${j.body.id}/accept`)).body;
-    assert.equal(ride.departureTime, '09:00');
+    assert.equal(ride.arrivalTime, '09:00');
+    assert.ok(new Date(ride.departureAt) < new Date(ride.arrivalAt), 'pickup is before the arrival time');
   });
 
   it('flexibility never exceeds the chosen window', async () => {
     const a = (await book(api, t.ahmed)).body.request;
-    const f = (await book(api, t.omar, { departureTime: '09:45', flexMinutes: 30 })).body;
+    const f = (await book(api, t.omar, { arrivalTime: '10:00', flexMinutes: 30 })).body;
     assert.equal(f.suggestedMatches.length, 0);
     const j = await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: a.id, myRequestId: f.request.id });
     assert.equal(j.body.error.code, 'TIME_MISMATCH');
-    assert.equal((await book(api, t.youssef, { flexMinutes: 20 })).status, 400, 'only 0/15/30 allowed');
+    assert.equal((await book(api, t.youssef, { flexMinutes: 15 })).status, 400, 'only exact or ±30 allowed');
   });
 });
 
@@ -97,27 +101,28 @@ describe('automatic match suggestions', () => {
 });
 
 describe('repeating bookings', () => {
-  it('posts a real request on the day before each chosen weekday, once', async () => {
+  it('posts each chosen weekday up to 2 days ahead, once, never within 12 hours', async () => {
+    // Today is Wednesday. Chosen days: Thursday (tomorrow) and Saturday (3 days away).
     const wd = new Date(`${TOMORROW}T12:00:00Z`).getUTCDay();
     const r = await as(api, t.ahmed).post('/passenger/recurring').send({
-      destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '08:00', weekdays: [wd, (wd + 1) % 7],
+      destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '08:00', weekdays: [wd, (wd + 2) % 7],
     });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const posted = sql.one('SELECT * FROM ride_requests WHERE recurring_id = ?', r.body.id);
     assert.equal(posted.travel_date, TOMORROW);
-    assert.equal(notes(PHONES.ahmed, 'recurring_posted'), 1);
+    assert.equal(notes(PHONES.ahmed, 'recurring_posted'), 1, 'Saturday is still more than 2 days away');
     assert.equal(generateDue(), 0, 'not posted twice');
 
-    setNow(`${TOMORROW}T10:00:00Z`); // next day → posts for the day after
+    setNow(`${TOMORROW}T10:00:00Z`); // Thursday noon → Saturday is now 2 days away
     assert.equal(generateDue(), 1);
     assert.equal(sql.one('SELECT COUNT(*) AS n FROM ride_requests WHERE recurring_id = ?', r.body.id).n, 2);
   });
 
   it('skips (and explains) when it would clash with an existing request; can pause', async () => {
-    await book(api, t.ahmed, { departureTime: '08:15' });
+    await book(api, t.ahmed, { arrivalTime: '08:30' });
     const wd = new Date(`${TOMORROW}T12:00:00Z`).getUTCDay();
     const r = (await as(api, t.ahmed).post('/passenger/recurring').send({
-      destinationId: MSA(), areaId: ids.area('Al Hosary'), departureTime: '08:00', weekdays: [wd],
+      destinationId: MSA(), areaId: ids.area('Al Hosary'), arrivalTime: '08:00', weekdays: [wd],
     })).body;
     assert.equal(notes(PHONES.ahmed, 'recurring_skipped'), 1);
     const paused = await as(api, t.ahmed).post(`/passenger/recurring/${r.id}/pause`);
@@ -247,7 +252,7 @@ describe('no-shows (owner rule: present passenger pays full fare or trip is canc
     // Ahmed declines; trip cancelled; the no-show fee stays.
     await as(api, t.ahmed).post(`/passenger/rides/${r2.id}/solo`).send({ accept: false });
     assert.equal(balance(PHONES.mariam), -share);
-    const blocked = await as(api, t.mariam).post('/passenger/requests').send({ travelDate: '2026-03-14', departureTime: '09:00', destinationId: MSA() });
+    const blocked = await as(api, t.mariam).post('/passenger/requests').send({ travelDate: '2026-03-14', arrivalTime: '09:00', destinationId: MSA() });
     assert.equal(blocked.body.error.code, 'OUTSTANDING_BALANCE');
   });
 

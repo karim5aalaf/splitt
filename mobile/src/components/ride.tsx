@@ -88,7 +88,8 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
       ) : (
         <InfoRow label={t('Driver arrival required by')} value={cairoTime(ride.checkpointArrivalAt)} strong />
       )}
-      <InfoRow label={t('Departure')} value={prettyTime(ride.departureTime)} />
+      <InfoRow label={t('Pickup')} value={prettyTime(ride.pickupTime)} strong />
+      <InfoRow label={t('Arrive by')} value={prettyTime(ride.arrivalTime)} />
       {c.lat != null && c.lng != null ? (
         <Button small variant="secondary" style={{ marginTop: 8 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(c.lat!, c.lng!, c.name)} />
       ) : null}
@@ -108,7 +109,7 @@ export function RideHeader({ ride }: { ride: Ride }) {
         <Muted>{t('Ride #{id}', { id: ride.id })}</Muted>
       </Row>
       <Text style={st.dest}>{ride.destination.name}</Text>
-      <Muted>{prettyDate(ride.travelDate)} · {prettyTime(ride.departureTime)}</Muted>
+      <Muted>{prettyDate(ride.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(ride.pickupTime), a: prettyTime(ride.arrivalTime) })}</Muted>
       <Muted>{t('2 passengers · ~{km} km · ~{min} min', { km: num(ride.distanceKm), min: num(ride.estDurationMin) })}</Muted>
       {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
     </Card>

@@ -39,13 +39,14 @@ const SKIP_REASONS = {
   NOT_VERIFIED: { en: 'your account is not verified', ar: 'حسابك غير موثق' },
   OUTSTANDING_BALANCE: { en: 'you have an unpaid balance', ar: 'عليك رصيد مستحق غير مدفوع' },
   LEGAL_ACCEPTANCE_REQUIRED: { en: 'you need to accept the updated Terms first', ar: 'يجب أن توافق على الشروط المحدثة أولًا' },
+  TOO_SOON: { en: 'it is less than 12 hours away', ar: 'متبقٍ عليها أقل من 12 ساعة' },
 };
 
 /** type → { en(p), ar(p) } returning { title, body } */
 export const TEMPLATES = {
   match_request_received: {
-    en: (p) => ({ title: 'A passenger wants to share your ride', body: `Meet at ${p.checkpoint} · ${date('en', p.date)} ${time('en', p.time)} · you would each pay ${money('en', p.share)}. Accept or decline.` }),
-    ar: (p) => ({ title: 'راكب يريد مشاركة رحلتك', body: `نقطة التجمع: ${p.checkpoint} · ${date('ar', p.date)} ${time('ar', p.time)} · سيدفع كل منكما ${money('ar', p.share)}. اقبل أو ارفض.` }),
+    en: (p) => ({ title: 'A passenger wants to share your ride', body: `Meet at ${p.checkpoint} · arriving ${date('en', p.date)} ${time('en', p.time)} · you would each pay ${money('en', p.share)}. Accept or decline.` }),
+    ar: (p) => ({ title: 'راكب يريد مشاركة رحلتك', body: `نقطة التجمع: ${p.checkpoint} · الوصول ${date('ar', p.date)} ${time('ar', p.time)} · سيدفع كل منكما ${money('ar', p.share)}. اقبل أو ارفض.` }),
   },
   match_request_accepted: {
     en: () => ({ title: 'Join request accepted', body: 'The passenger accepted your request to share the ride.' }),
@@ -60,20 +61,24 @@ export const TEMPLATES = {
     ar: (p) => ({ title: 'تم إغلاق طلب الانضمام', body: CLOSED_REASONS[p.reason]?.ar ?? 'تم إغلاق طلب الانضمام.' }),
   },
   passengers_matched: {
-    en: (p) => ({ title: 'You have a ride partner!', body: `Meet at ${p.checkpoint} on ${date('en', p.date)} at ${time('en', p.time)}. Your seat: ${seat('en', p.seat)}. Your share: ${money('en', p.share)}. Now finding a driver.` }),
-    ar: (p) => ({ title: 'وجدنا لك شريك رحلة!', body: `التجمع عند ${p.checkpoint} يوم ${date('ar', p.date)} الساعة ${time('ar', p.time)}. مقعدك: ${seat('ar', p.seat)}. نصيبك: ${money('ar', p.share)}. نبحث الآن عن سائق.` }),
+    en: (p) => ({ title: 'You have a ride partner!', body: `Meet at ${p.checkpoint} on ${date('en', p.date)}, pickup at ${time('en', p.time)}. Your seat: ${seat('en', p.seat)}. Your share: ${money('en', p.share)}. Now finding a driver.` }),
+    ar: (p) => ({ title: 'وجدنا لك شريك رحلة!', body: `التجمع عند ${p.checkpoint} يوم ${date('ar', p.date)}، موعد الركوب ${time('ar', p.time)}. مقعدك: ${seat('ar', p.seat)}. نصيبك: ${money('ar', p.share)}. نبحث الآن عن سائق.` }),
   },
   match_suggestion: {
-    en: (p) => ({ title: 'A passenger matching your trip just booked', body: `Someone from ${p.area} is going to ${p.destination} at ${time('en', p.time)}. Ask to share the ride.` }),
-    ar: (p) => ({ title: 'راكب يناسب رحلتك حجز الآن', body: `راكب من ${p.area} متجه إلى ${p.destination} الساعة ${time('ar', p.time)}. اطلب مشاركة الرحلة.` }),
+    en: (p) => ({ title: 'A passenger matching your trip just booked', body: `Someone from ${p.area} is going to ${p.destination}, arriving at ${time('en', p.time)}. Ask to share the ride.` }),
+    ar: (p) => ({ title: 'راكب يناسب رحلتك حجز الآن', body: `راكب من ${p.area} متجه إلى ${p.destination} للوصول الساعة ${time('ar', p.time)}. اطلب مشاركة الرحلة.` }),
   },
   ride_available: {
-    en: (p) => ({ title: 'New shared ride available', body: `2 passengers · ${p.checkpoint} → ${p.destination} · ${date('en', p.date)} ${time('en', p.time)} · ${money('en', p.fare)}` }),
-    ar: (p) => ({ title: 'رحلة مشتركة جديدة متاحة', body: `راكبان · ${p.checkpoint} ← ${p.destination} · ${date('ar', p.date)} ${time('ar', p.time)} · ${money('ar', p.fare)}` }),
+    en: (p) => ({ title: 'New shared ride available', body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${date('en', p.date)} ${time('en', p.time)} · ${money('en', p.fare)}` }),
+    ar: (p) => ({ title: 'رحلة مشتركة جديدة متاحة', body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${date('ar', p.date)} ${time('ar', p.time)} · ${money('ar', p.fare)}` }),
+  },
+  ride_bonus: {
+    en: (p) => ({ title: `Bonus ${money('en', p.bonus)}: ride starting soon`, body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${time('en', p.time)} · ${money('en', p.fare)} + ${money('en', p.bonus)} bonus from Splitt.` }),
+    ar: (p) => ({ title: `مكافأة ${money('ar', p.bonus)}: رحلة تبدأ قريبًا`, body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${time('ar', p.time)} · ${money('ar', p.fare)} + مكافأة ${money('ar', p.bonus)} من سبليت.` }),
   },
   ride_confirmed: {
-    en: (p) => ({ title: 'Ride confirmed — driver assigned', body: `${p.driver} (${p.car}, ${p.plate}) will meet you at ${p.checkpoint} on ${date('en', p.date)}. Departure ${time('en', p.time)}.` }),
-    ar: (p) => ({ title: 'تم تأكيد الرحلة — تم تعيين سائق', body: `${p.driver} (${p.car}، ${p.plate}) سيقابلك عند ${p.checkpoint} يوم ${date('ar', p.date)}. موعد الانطلاق ${time('ar', p.time)}.` }),
+    en: (p) => ({ title: 'Ride confirmed — driver assigned', body: `${p.driver} (${p.car}, ${p.plate}) will meet you at ${p.checkpoint} on ${date('en', p.date)}. Pickup ${time('en', p.time)}.` }),
+    ar: (p) => ({ title: 'تم تأكيد الرحلة — تم تعيين سائق', body: `${p.driver} (${p.car}، ${p.plate}) سيقابلك عند ${p.checkpoint} يوم ${date('ar', p.date)}. موعد الركوب ${time('ar', p.time)}.` }),
   },
   ride_assigned: {
     en: (p) => ({ title: 'Ride assigned to you', body: `Be at ${p.checkpoint} by ${p.arriveBy} on ${date('en', p.date)}. 2 passengers.` }),
