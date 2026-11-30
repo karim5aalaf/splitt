@@ -39,6 +39,15 @@ export function createSharedRide(match, reqA, reqB) {
   // Real road distance/time from Google when the match was planned with it; otherwise an estimate.
   const roadKm = match.proposed_distance_km ?? round2(haversineKm(cp, dest) * config.roadDistanceFactor);
   const durationMin = match.proposed_duration_min ?? Math.max(10, Math.round((roadKm / config.averageSpeedKmh) * 60));
+  // Nearby destinations: each passenger pays half the shared fare plus their own extra (second drop-off).
+  const extraOf = { [userA.id]: match.target_extra ?? 0, [userB.id]: match.requester_extra ?? 0 };
+  const extrasTotal = extraOf[userA.id] + extraOf[userB.id];
+  const shareOf = (pid) => fare.perPassenger + extraOf[pid];
+  const destOf = { [userA.id]: reqA.destination_id, [userB.id]: reqB.destination_id };
+  const orderOf = {
+    [userA.id]: match.dropoff_first === 'requester' ? 2 : 1,
+    [userB.id]: match.dropoff_first === 'target' ? 2 : 1,
+  };
   const plan = planPickup({ travelDate: reqA.travel_date, arrivalTime: reqA.arrival_time, driveMinutes: durationMin });
   const driverAtCheckpoint = addMinutes(plan.pickupAt, -config.checkpointArrivalLeadMinutes);
   const womenOnly = reqA.women_only || reqB.women_only ? 1 : 0;
@@ -46,22 +55,24 @@ export function createSharedRide(match, reqA, reqB) {
   const info = run(
     `INSERT INTO shared_rides (match_request_id, request_a_id, request_b_id, passenger_a_id, passenger_b_id,
         destination_id, checkpoint_id, travel_date, arrival_time, arrival_at, departure_at, checkpoint_arrival_at,
-        distance_km, est_duration_min, total_fare, passenger_share, platform_fee, driver_net,
+        distance_km, est_duration_min, total_fare, passenger_share, platform_fee, driver_net, extras_fare,
         required_front_seats, required_rear_seats, women_only, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     match.id, reqA.id, reqB.id, userA.id, userB.id, reqA.destination_id, cp.id, reqA.travel_date,
     reqA.arrival_time, plan.arrivalAt.toISOString(), plan.pickupAt.toISOString(), driverAtCheckpoint.toISOString(), roadKm, durationMin,
-    fare.total, fare.perPassenger, fare.platformFee, fare.driverNet,
+    fare.total, fare.perPassenger, fare.platformFee, fare.driverNet, extrasTotal,
     seating.requiredFront, seating.requiredRear, womenOnly, ts(),
   );
   const rideId = Number(info.lastInsertRowid);
-  const methods = holdShares(rideId, [userA.id, userB.id], fare.perPassenger);
+  const methods = holdShares(rideId, { [userA.id]: shareOf(userA.id), [userB.id]: shareOf(userB.id) });
   for (const s of seating.seats) {
-    run('INSERT INTO ride_seats (ride_id, passenger_id, seat, fare_share, payment_method) VALUES (?, ?, ?, ?, ?)',
-      rideId, s.passengerId, s.seat, fare.perPassenger, methods[s.passengerId]);
+    const pid = s.passengerId;
+    run(`INSERT INTO ride_seats (ride_id, passenger_id, seat, fare_share, extra_fare, destination_id, dropoff_order, payment_method)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      rideId, pid, s.seat, shareOf(pid), extraOf[pid], destOf[pid], orderOf[pid], methods[pid]);
   }
   logEvent(rideId, null, 'passengers_matched', `Checkpoint: ${cp.name}`);
-  return { rideId, seating, checkpoint: cp, destination: dest, fare, pickupTime: cairoClock(plan.pickupAt) };
+  return { rideId, seating, checkpoint: cp, destination: dest, fare, shareOf, pickupTime: cairoClock(plan.pickupAt) };
 }
 
 /** Drivers see a matched ride only from this instant (2 hours before pickup), except in demo mode. */
@@ -88,7 +99,7 @@ function notifyEligibleDrivers(ride, type) {
     if (one('SELECT 1 FROM driver_ride_rejections WHERE ride_id = ? AND driver_id = ?', ride.id, id)) continue;
     notify(id, type,
       { checkpoint: cp.name, destination: dest.name, date: ride.travel_date, time: cairoClock(ride.departure_at),
-        fare: toEgp(ride.total_fare), bonus: toEgp(ride.driver_bonus ?? 0) },
+        fare: toEgp(ride.total_fare + (ride.extras_fare ?? 0)), bonus: toEgp(ride.driver_bonus ?? 0) },
       { rideId: ride.id });
   }
 }

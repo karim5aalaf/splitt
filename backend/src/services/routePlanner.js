@@ -5,7 +5,7 @@ import { GEO_REASON_MESSAGES } from '../domain/matching.js';
 import { AppError, badRequest } from '../lib/errors.js';
 import { estimateTotalFare } from '../domain/fare.js';
 import { haversineKm, round2 } from '../lib/geo.js';
-import { getTariff, loadGeo, planRide } from './geoService.js';
+import { aimPoint, getTariff, isSameDestination, loadGeo, planRide, withDropoffs } from './geoService.js';
 import { mapsEnabled, mapsProvider, nearbyMeetingPlaces, routeMatrix } from './googleMaps.js';
 
 const KNOWN_CHECKPOINT_BONUS_S = 60;
@@ -25,7 +25,29 @@ const KNOWN_CHECKPOINT_BONUS_S = 60;
  *     real road distance.
  *  5. A Google place that wins is saved as a fixed checkpoint (admins can review/disable it).
  */
-export async function planPairPrecise(passengers, destination) {
+export async function planPairPrecise(passengers, destinations) {
+  const dests = Array.isArray(destinations) ? destinations : [destinations];
+  const plan = await planCheckpointPrecise(passengers, aimPoint(dests));
+  const [dA, dB] = dests;
+  if (!dB || isSameDestination(dA, dB)) return withDropoffs(plan, dests);
+  return withDropoffs(plan, dests, getTariff(), await realDropoffLegs(plan.checkpoint, dA, dB));
+}
+
+/** Real road legs meeting point → each destination and between them; null to use estimates. */
+async function realDropoffLegs(cp, dA, dB) {
+  if (!mapsEnabled()) return null;
+  try {
+    const m = await routeMatrix([cp, dA], [dA, dB]);
+    const leg = (x) => (x ? { km: round2(x.meters / 1000), min: Math.max(1, Math.round(x.seconds / 60)) } : null);
+    const legs = { toA: leg(m[0][0]), toB: leg(m[0][1]), between: leg(m[1][1]) };
+    return legs.toA && legs.toB && legs.between ? legs : null;
+  } catch (e) {
+    console.warn('Drop-off routes failed, using estimates:', e.message);
+    return null;
+  }
+}
+
+async function planCheckpointPrecise(passengers, destination) {
   const geo = loadGeo();
   const tariff = getTariff();
   if (!areasCompatible(passengers[0].areaId, passengers[1].areaId, geo.linkSet)) {

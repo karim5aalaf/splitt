@@ -53,15 +53,36 @@ export function splitFare(totalPiasters) {
 /** Converts piasters to an EGP number for API responses (e.g. 25050 → 250.5). */
 export const toEgp = (piasters) => (piasters == null ? null : piasters / 100);
 
-/** API shape used by both passenger and driver screens, so they always show identical numbers. */
-export function fareView(totalPiasters) {
-  const s = splitFare(totalPiasters);
+/**
+ * Extra charge for distance a passenger causes on their own (a second drop-off, later a home pickup):
+ * the road km times the per-km price, rounded UP to the next EGP 5, so at least EGP 5 when there is any.
+ */
+export function extraDistanceCharge(km, tariff = DEFAULT_TARIFF) {
+  if (!(km > 0)) return 0;
+  const step = 500;
+  return Math.max(step, Math.ceil((km * tariff.perKm) / step) * step);
+}
+
+/**
+ * API shape used by passenger, driver and admin screens, so they always show identical numbers.
+ *   base   = the shared fare (always splits exactly in two)
+ *   extras = all passengers' own extra charges (second drop-off, home pickup), paid to the driver
+ *   myExtra = the viewer's own extra, when the viewer is a passenger
+ * total and driverNet include the extras; perPassenger is the half of the shared fare;
+ * myShare is what the viewing passenger pays (half + their own extras).
+ */
+export function fareView(basePiasters, { extras = 0, myExtra = null } = {}) {
+  const s = splitFare(basePiasters);
   return {
     currency: 'EGP',
-    total: toEgp(s.total),
+    total: toEgp(s.total + extras),
+    sharedTotal: toEgp(s.total),
     perPassenger: toEgp(s.perPassenger),
+    extras: toEgp(extras),
+    myExtra: myExtra == null ? null : toEgp(myExtra),
+    myShare: toEgp(s.perPassenger + (myExtra ?? 0)),
     passengerServiceFee: toEgp(s.passengerServiceFee),
     platformFee: toEgp(s.platformFee),
-    driverNet: toEgp(s.driverNet),
+    driverNet: toEgp(s.driverNet + extras),
   };
 }

@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { CheckpointCard, FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { myShareOf, soloFareOf } from '../../../components/dropoff';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
 import { api, ApiError, errorMessage } from '../../../lib/api';
-import { cairoTime, egp } from '../../../lib/format';
+import { cairoTime, egp, prettyDate } from '../../../lib/format';
 import { t } from '../../../lib/i18n';
 import { useLoader, useSession } from '../../../lib/session';
 import type { Ride } from '../../../lib/types';
@@ -11,12 +12,13 @@ import type { Ride } from '../../../lib/types';
 /** Owner rule: when the partner doesn't come, the present passenger pays the full fare or the trip is cancelled. */
 function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () => void }) {
   const partner = ride.seating.find((s) => !s.isMe);
+  const solo = egp(soloFareOf(ride.fare));
   const decide = async (accept: boolean, payCash = false) => {
     try {
       await api.post(`/passenger/rides/${ride.id}/solo`, { accept, payCash });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'INSUFFICIENT_BALANCE') {
-        const cash = await confirm(t('Not enough wallet balance'), t('Pay the full fare of {total} in cash to the driver instead?', { total: egp(ride.fare.total) }), t('Pay cash'));
+        const cash = await confirm(t('Not enough wallet balance'), t('Pay the full fare of {total} in cash to the driver instead?', { total: solo }), t('Pay cash'));
         if (cash) return decide(true, true);
         return;
       }
@@ -28,12 +30,12 @@ function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () =>
     <Card style={{ borderColor: colors.warn, borderWidth: 2 }}>
       <SectionTitle>{t('Your ride partner did not come')}</SectionTitle>
       <Muted>{t('{name} did not arrive at the checkpoint. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
-      <InfoRow label={t('Full fare')} value={egp(ride.fare.total)} strong />
-      <InfoRow label={t('Instead of')} value={egp(ride.fare.perPassenger)} />
+      <InfoRow label={t('Full fare')} value={solo} strong />
+      <InfoRow label={t('Instead of')} value={egp(myShareOf(ride.fare))} />
       {ride.soloDeadline ? <Muted>{t('Please decide before {time}, otherwise the driver may cancel the trip.', { time: cairoTime(ride.soloDeadline) })}</Muted> : null}
       <Gap h={10} />
-      <Button title={t('Continue alone — pay {total}', { total: egp(ride.fare.total) })} onPress={async () => {
-        if (await confirm(t('Pay the full fare?'), t('You will pay {total} for this trip.', { total: egp(ride.fare.total) }), t('Continue alone'))) await decide(true);
+      <Button title={t('Continue alone — pay {total}', { total: solo })} onPress={async () => {
+        if (await confirm(t('Pay the full fare?'), t('You will pay {total} for this trip.', { total: solo }), t('Continue alone'))) await decide(true);
       }} />
       <Gap h={8} />
       <Button variant="danger" title={t('Cancel the trip (no charge)')} onPress={async () => {
@@ -59,7 +61,10 @@ export default function PassengerRide() {
       {mustChoose ? <PartnerNoShowChoice ride={ride} onChanged={reload} /> : null}
       {ride.status === 'awaiting_driver' ? (
         <Banner tone="warn" title={t('Matched — finding a driver')}>
-          {t("Drivers serving {area} can see your ride now. You'll be notified when one accepts.", { area: ride.checkpoint.area?.name ?? '' })}
+          {Date.now() < new Date(ride.opensToDriversAt).getTime()
+            ? t("Drivers see your ride from {time} on {date} (2 hours before pickup). You'll be notified when one accepts.", {
+              time: cairoTime(ride.opensToDriversAt), date: prettyDate(ride.travelDate) })
+            : t("Drivers serving {area} can see your ride now. You'll be notified when one accepts.", { area: ride.checkpoint.area?.name ?? '' })}
         </Banner>
       ) : null}
       {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{t('Be at the checkpoint a few minutes early.')}</Banner> : null}

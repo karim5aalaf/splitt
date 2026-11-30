@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { rideDestinationLabel } from '../../components/dropoff';
 import { Text } from 'react-native';
 import { Badge, Card, Chips, colors, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -26,7 +27,7 @@ export default function AdminRides() {
             </Row>
             <Muted>#{r.id} · {prettyDate(r.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(r.pickupTime), a: prettyTime(r.arrivalTime) })}</Muted>
           </Row>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {r.destination.name}</Text>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {rideDestinationLabel(r)}</Text>
           <InfoRow label={t('Passengers')} value={r.seating.map((p) => `${p.name} (${seatLabel(p.seat)}${p.boardStatus === 'no_show' ? `, ${t('No-show')}` : ''})`).join(listSep())} />
           <InfoRow label={t('Driver')} value={r.driver ? `${r.driver.name} · ${r.driver.vehicle.plateNumber}` : '—'} />
           <InfoRow label={t('Fare / share / fee')} value={`${egp(r.fare.total)} / ${egp(r.fare.perPassenger)} / ${egp(r.fare.platformFee)}`} />

@@ -213,7 +213,7 @@ export function tripAction(user, id, action) {
       }
       run(`UPDATE ride_requests SET status = 'completed', updated_at = ? WHERE id IN (?, ?)`, ts(), ride.request_a_id, ride.request_b_id);
       notify(user.id, 'ride_status_changed',
-        { status: 'driver_completed', fare: toEgp(ride.total_fare), fee: toEgp(ride.platform_fee), net: toEgp(ride.driver_net) },
+        { status: 'driver_completed', fare: toEgp(ride.total_fare + (ride.extras_fare ?? 0)), fee: toEgp(ride.platform_fee), net: toEgp(ride.driver_net + (ride.extras_fare ?? 0)) },
         { rideId: ride.id, status: t.to });
     }
     for (const s of seats) {
@@ -232,12 +232,12 @@ export function myRides(user) {
 export function earnings(user) {
   if (user.role !== 'driver') throw forbidden('DRIVERS_ONLY', 'Only drivers can do this.');
   const t = one(
-    `SELECT COUNT(*) AS rides, COALESCE(SUM(r.total_fare),0) AS gross, COALESCE(SUM(f.amount),0) AS fees,
+    `SELECT COUNT(*) AS rides, COALESCE(SUM(r.total_fare + r.extras_fare),0) AS gross, COALESCE(SUM(f.amount),0) AS fees,
             COALESCE(SUM(CASE WHEN f.status = 'due' THEN f.amount ELSE 0 END),0) AS fees_due
      FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? AND r.status = 'completed'`,
     user.id);
   const recent = all(
-    `SELECT r.id, r.travel_date, r.arrival_time, r.departure_at, r.driver_bonus, r.total_fare, r.driver_net, f.amount AS fee, f.status AS fee_status
+    `SELECT r.id, r.travel_date, r.arrival_time, r.departure_at, r.driver_bonus, r.total_fare + r.extras_fare AS total_fare, r.driver_net + r.extras_fare AS driver_net, f.amount AS fee, f.status AS fee_status
      FROM shared_rides r JOIN platform_fees f ON f.ride_id = r.id WHERE r.driver_id = ? ORDER BY r.completed_at DESC LIMIT 50`,
     user.id);
   return {

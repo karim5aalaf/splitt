@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { Text } from 'react-native';
+import { DropoffNote, myShareOf } from '../../../components/dropoff';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { egp, genderLabel, prettyDate, prettyTime, reputationText, REQUEST_STATUS } from '../../../lib/format';
@@ -19,7 +20,7 @@ export default function Requests() {
     const ok = await confirm(t('Share your ride?'),
       t('{name} ({gender}) will share your ride.\n\nMeet at: {cp}\nYour share: {share} (total {total})\n\nWe will then look for a driver.', {
         name: j.otherPassenger.displayName, gender: genderLabel(j.otherPassenger.gender), cp: j.proposedCheckpoint.name,
-        share: egp(j.fare.perPassenger), total: egp(j.fare.total) }), t('Accept'));
+        share: egp(myShareOf(j.fare)), total: egp(j.fare.total) }), t('Accept'));
     if (!ok) return;
     const ride = await api.post<Ride>(`/passenger/join-requests/${j.id}/accept`);
     void refreshUnread();
@@ -41,7 +42,8 @@ export default function Requests() {
         <InfoRow label={t('Destination')} value={j.destination.name} />
         <InfoRow label={t('When')} value={`${prettyDate(j.travelDate)} · ${t('Arrive by {time}', { time: prettyTime(j.arrivalTime) })}`} />
         <InfoRow label={t('Meeting checkpoint')} value={j.proposedCheckpoint.name} />
-        <InfoRow label={t('Each passenger pays')} value={egp(j.fare.perPassenger)} strong />
+        <InfoRow label={t('You pay')} value={egp(myShareOf(j.fare))} strong />
+        <DropoffNote info={j.dropoff} fare={j.fare} />
         {j.status === 'pending' && j.direction === 'incoming' ? (
           <Row style={{ marginTop: 10 }}>
             <Button style={{ flex: 1 }} small variant="danger" title={t('Decline')} onPress={async () => {

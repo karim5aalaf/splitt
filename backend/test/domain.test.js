@@ -16,7 +16,8 @@ describe('meeting cost (fair detours)', () => {
     assert.equal(meetingCost([0, 6], 5, [5, 11]), 0, 'meeting exactly on both direct routes costs nothing');
   });
 });
-import { estimateTotalFare, fareView, PLATFORM_FEE_PIASTERS, splitFare, validateTariff, DEFAULT_TARIFF } from '../src/domain/fare.js';
+import { estimateTotalFare, extraDistanceCharge, fareView, PLATFORM_FEE_PIASTERS, splitFare, validateTariff, DEFAULT_TARIFF } from '../src/domain/fare.js';
+import { planDropoffs } from '../src/domain/dropoffs.js';
 import { assignSeats, vehicleFits } from '../src/domain/seating.js';
 import { cairoDate, cairoLocalToUtc, setNow } from '../src/lib/clock.js';
 import { parseNationalId } from '../src/lib/nationalId.js';
@@ -42,8 +43,26 @@ describe('fare splitting and fixed platform fee', () => {
 
   it('exposes identical numbers to every interface', () => {
     assert.deepEqual(fareView(50000), {
-      currency: 'EGP', total: 500, perPassenger: 250, passengerServiceFee: 0, platformFee: 5, driverNet: 495,
+      currency: 'EGP', total: 500, sharedTotal: 500, perPassenger: 250, extras: 0, myExtra: null, myShare: 250,
+      passengerServiceFee: 0, platformFee: 5, driverNet: 495,
     });
+  });
+
+  it('adds a passenger own extras on top of the even split', () => {
+    const v = fareView(20000, { extras: 1500, myExtra: 1500 });
+    assert.equal(v.total, 215);
+    assert.equal(v.perPassenger, 100);
+    assert.equal(v.myShare, 115);
+    assert.equal(v.driverNet, 210); // 200 − 5 fee + 15 extra
+    assert.equal(fareView(20000, { extras: 1500, myExtra: 0 }).myShare, 100);
+  });
+
+  it('charges extra distance at the per-km price, rounded up to EGP 5', () => {
+    assert.equal(extraDistanceCharge(0), 0);
+    assert.equal(extraDistanceCharge(-1), 0);
+    assert.equal(extraDistanceCharge(0.1), 500); // EGP 0.60 → minimum EGP 5
+    assert.equal(extraDistanceCharge(1), 1000); // EGP 6 → EGP 10
+    assert.equal(extraDistanceCharge(2.5), 1500); // EGP 15
   });
 
   it('rejects fares that cannot be split or do not cover the fee', () => {
@@ -217,5 +236,24 @@ describe('automatic checkpoint selection', () => {
     const near11 = { areaId: 1, lat: 29.9785, lng: 30.9415 };
     const r = selectCheckpoint({ ...base, passengers: [near11, near11] });
     assert.equal(r.checkpoint.id, 11);
+  });
+});
+
+describe('two drop-offs (nearby destinations)', () => {
+  const tariff = { baseFare: 2500, perKm: 600, minFare: 6000, roundTo: 500 };
+  it('drops the nearer destination first and charges the second passenger beyond the free km', () => {
+    const d = planDropoffs({ toA: { km: 10, min: 20 }, toB: { km: 12, min: 24 }, between: { km: 2.5, min: 6 } }, 1, tariff);
+    assert.equal(d.first, 0);
+    assert.equal(d.sharedKm, 10);
+    assert.deepEqual(d.extras, [0, 1000]); // 1.5 km × EGP 6 = EGP 9 → EGP 10
+  });
+  it('picks the other order when it is shorter', () => {
+    const d = planDropoffs({ toA: { km: 12, min: 24 }, toB: { km: 9, min: 18 }, between: { km: 2, min: 5 } }, 1, tariff);
+    assert.equal(d.first, 1);
+    assert.deepEqual(d.extras, [1000, 0]);
+  });
+  it('charges nothing when the second drop-off is within the free km', () => {
+    const d = planDropoffs({ toA: { km: 10, min: 20 }, toB: { km: 10.5, min: 21 }, between: { km: 0.8, min: 2 } }, 1, tariff);
+    assert.deepEqual(d.extras, [0, 0]);
   });
 });

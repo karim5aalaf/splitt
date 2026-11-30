@@ -77,6 +77,23 @@ export function matchRequestView(m, viewerRequestId) {
   const target = one('SELECT * FROM ride_requests WHERE id = ?', m.target_request_id);
   const direction = viewerRequestId === m.target_request_id ? 'incoming' : 'outgoing';
   const other = direction === 'incoming' ? requester : target;
+  const mine = direction === 'incoming' ? target : requester;
+  const myExtra = direction === 'incoming' ? m.target_extra ?? 0 : m.requester_extra ?? 0;
+  // Two drop-offs: who is dropped first follows the shortest route (dropoff_first).
+  let dropoff = null;
+  if (m.dropoff_first) {
+    const firstReq = m.dropoff_first === 'target' ? target : requester;
+    const secondReq = firstReq === target ? requester : target;
+    const d1 = destination(firstReq.destination_id);
+    const d2 = destination(secondReq.destination_id);
+    dropoff = {
+      youAreDroppedFirst: firstReq.id === mine.id,
+      first: { id: d1.id, name: d1.name },
+      second: { id: d2.id, name: d2.name },
+      secondLegKm: m.second_leg_km,
+      freeKm: config.dropoffFreeKm,
+    };
+  }
   return {
     id: m.id,
     direction,
@@ -85,13 +102,15 @@ export function matchRequestView(m, viewerRequestId) {
     otherPassenger: publicRequestView(other).passenger,
     otherArea: area(other.area_id),
     destination: destination(target.destination_id),
+    myDestination: destination(mine.destination_id),
+    dropoff,
     travelDate: target.travel_date,
     arrivalTime: target.arrival_time,
     pickupTime: m.proposed_duration_min
       ? cairoClock(planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: m.proposed_duration_min }).pickupAt)
       : null,
     proposedCheckpoint: checkpoint(m.proposed_checkpoint_id),
-    fare: fareView(m.proposed_total_fare),
+    fare: fareView(m.proposed_total_fare, { extras: (m.target_extra ?? 0) + (m.requester_extra ?? 0), myExtra }),
     createdAt: m.created_at,
     respondedAt: m.responded_at,
   };
@@ -118,6 +137,14 @@ export function rideView(s, viewer) {
     `SELECT rs.*, u.full_name, u.gender, u.phone FROM ride_seats rs JOIN users u ON u.id = rs.passenger_id
      WHERE rs.ride_id = ? ORDER BY rs.seat, rs.passenger_id`, s.id);
   const departureAt = new Date(s.departure_at);
+  const mySeatRow = seats.find((x) => x.passenger_id === viewer.id);
+  // Drop-offs in driving order; passengers going to the same place share one stop.
+  const stops = new Map();
+  for (const x of [...seats].sort((p, q) => (p.dropoff_order ?? 1) - (q.dropoff_order ?? 1))) {
+    const destId = x.destination_id ?? s.destination_id;
+    if (!stops.has(destId)) stops.set(destId, { order: stops.size + 1, destination: destination(destId), passengerIds: [], droppedAt: x.dropped_at ?? null });
+    stops.get(destId).passengerIds.push(x.passenger_id);
+  }
   const events = all('SELECT event, detail, created_at FROM ride_events WHERE ride_id = ? ORDER BY id', s.id);
 
   const view = {
@@ -126,6 +153,8 @@ export function rideView(s, viewer) {
     statusReason: s.status_reason,
     passengerCount: seats.length,
     destination: destination(s.destination_id),
+    myDestination: mySeatRow ? destination(mySeatRow.destination_id ?? s.destination_id) : null,
+    dropoffs: [...stops.values()],
     checkpoint: checkpoint(s.checkpoint_id),
     travelDate: s.travel_date,
     // Passengers chose the arrival; pickup (departureAt) is worked back from it with a safety margin.
@@ -135,11 +164,11 @@ export function rideView(s, viewer) {
     departureAt: s.departure_at,
     checkpointArrivalAt: s.checkpoint_arrival_at,
     passengerArriveBy: addMinutes(departureAt, -config.passengerArrivalLeadMinutes).toISOString(),
-    opensToDriversAt: addMinutes(departureAt, -config.driverVisibleMinutes).toISOString(),
+    opensToDriversAt: s.drivers_notified_at ?? addMinutes(departureAt, -config.driverVisibleMinutes).toISOString(),
     driverBonus: toEgp(s.driver_bonus ?? 0),
     distanceKm: s.distance_km,
     estDurationMin: s.est_duration_min,
-    fare: fareView(s.total_fare),
+    fare: fareView(s.total_fare, { extras: s.extras_fare ?? 0, myExtra: mySeatRow ? mySeatRow.extra_fare ?? 0 : null }),
     requiredSeats: { front: s.required_front_seats, rear: s.required_rear_seats },
     womenOnly: !!s.women_only,
     // No-show handling: 'pending' = the present passenger must choose full fare or cancel.
@@ -151,6 +180,9 @@ export function rideView(s, viewer) {
       gender: x.gender,
       seat: x.seat,
       fareShare: toEgp(x.fare_share),
+      extraFare: toEgp(x.extra_fare ?? 0),
+      destinationId: x.destination_id ?? s.destination_id,
+      dropoffOrder: x.dropoff_order ?? 1,
       paymentStatus: x.payment_status,
       paymentMethod: x.payment_method,
       boardStatus: x.board_status,

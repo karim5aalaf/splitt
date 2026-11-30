@@ -57,6 +57,8 @@ const DESTINATIONS = [
   ['Ain Shams University', 'Abbassia', 30.077, 31.285],
   ['British University in Egypt (BUE)', 'El Shorouk City', 30.119, 31.605],
   ['Downtown – Tahrir Square', 'Downtown Cairo', 30.0444, 31.2357],
+  // About 1.7 km from MSA University: lets the demo show two drop-offs (destinations within 3 km).
+  ['Mall of Arabia', '26th of July Corridor, 6th of October City', 30.0065, 30.9735],
 ];
 
 // National IDs encode the DOB and gender (13th digit odd = male).

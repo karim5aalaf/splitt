@@ -19,18 +19,18 @@ export function genderCompatible(requester, target, requesterGender, targetGende
 
 /**
  * Passenger matching conditions (brief section 4 + phase 2 options). Pure checks on two ride
- * requests: same destination, same date, compatible departure time, two different passengers,
+ * requests: same or nearby destination (checked by the caller with coordinates), same date, compatible departure time, two different passengers,
  * both still open, and the women-only preference respected.
  * Geography (area compatibility + checkpoint) is checked by the checkpoint selector.
  */
-export function assertPairCompatible(requester, target, genders = {}) {
+export function assertPairCompatible(requester, target, genders = {}, { destinationsNearby = false } = {}) {
   if (requester.passenger_id === target.passenger_id) {
     throw badRequest('SELF_MATCH', 'You cannot join your own ride request.');
   }
   if (target.status !== 'open') throw conflict('TARGET_NOT_OPEN', 'This ride request is no longer available.');
   if (requester.status !== 'open') throw conflict('REQUEST_NOT_OPEN', 'Your ride request is no longer open for matching.');
-  if (requester.destination_id !== target.destination_id) {
-    throw badRequest('DESTINATION_MISMATCH', 'Both passengers must be going to the same destination.');
+  if (requester.destination_id !== target.destination_id && !destinationsNearby) {
+    throw badRequest('DESTINATION_MISMATCH', 'Both passengers must be going to the same place, or to places close to each other.');
   }
   if (requester.travel_date !== target.travel_date) {
     throw badRequest('DATE_MISMATCH', 'Both passengers must travel on the same date.');

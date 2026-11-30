@@ -180,6 +180,7 @@ export default function Book() {
           <InfoRow label={t('Service fee')} value={t('None')} />
         </Card>
         <Muted>{t('We choose the meeting point with live maps: a well-known place (mall, station, square) that you can both reach quickly and that is on the way to {dest}.', { dest: dest!.name })}</Muted>
+        <Muted style={{ marginTop: 6 }}>{t('You can also share with someone going to a place up to 3 km from yours. If you are dropped off second, you pay a little extra for the extra distance; you always see it before you agree.')}</Muted>
         <Gap />
         {error ? <Banner tone="bad" title={t("Couldn't submit")}>{error}</Banner> : null}
         <Row>

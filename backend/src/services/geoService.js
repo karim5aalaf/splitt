@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { all, one, run } from '../db/index.js';
 import { linkKey, selectCheckpoint } from '../domain/checkpointSelector.js';
 import { DEFAULT_TARIFF, estimateTotalFare, validateTariff } from '../domain/fare.js';
+import { planDropoffs } from '../domain/dropoffs.js';
 import { GEO_REASON_MESSAGES } from '../domain/matching.js';
 import { haversineKm, round2 } from '../lib/geo.js';
 import { AppError, badRequest, notFound } from '../lib/errors.js';
@@ -80,4 +81,52 @@ export function planRide(passengers, destination, { throwOnFail = true, geo = lo
     totalFare: estimateTotalFare(roadKm, tariff),
     estDurationMin: Math.max(10, Math.round((roadKm / config.averageSpeedKmh) * 60)),
   };
+}
+
+/** Two destinations closer than sameDestinationMeters are one place (one drop-off, no extra). */
+export const isSameDestination = (a, b) => a.id === b.id || haversineKm(a, b) * 1000 < config.sameDestinationMeters;
+
+/** Phase 2: destinations close enough to share one car with two drop-offs. */
+export const destinationsNearby = (a, b) => isSameDestination(a, b) || haversineKm(a, b) <= config.nearbyDestinationKm;
+
+/** Road distance and drive time estimated from the straight line (no map service). */
+export function offlineLeg(a, b) {
+  const km = round2(haversineKm(a, b) * config.roadDistanceFactor);
+  return { km, min: Math.max(1, Math.round((km / config.averageSpeedKmh) * 60)) };
+}
+
+/** Where the checkpoint search aims: the destination, or between two nearby destinations. */
+export function aimPoint(dests) {
+  const [a, b] = dests;
+  if (!b || isSameDestination(a, b)) return a;
+  return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+}
+
+/**
+ * Adds the two drop-offs to a pair plan when the destinations differ: the shared fare covers
+ * meeting point → first drop-off; the second passenger's extra is in plan.extras (piasters,
+ * indexed like the passengers). With one destination, extras are zero and nothing changes.
+ * @param legs optional real road legs { toA, toB, between } (each { km, min })
+ */
+export function withDropoffs(plan, dests, tariff = getTariff(), legs = null) {
+  const [dA, dB] = dests;
+  if (!plan.checkpoint || !dB || isSameDestination(dA, dB)) return { ...plan, extras: [0, 0], dropoffs: null };
+  const cp = plan.checkpoint;
+  const L = legs ?? { toA: offlineLeg(cp, dA), toB: offlineLeg(cp, dB), between: offlineLeg(dA, dB) };
+  const d = planDropoffs(L, config.dropoffFreeKm, tariff);
+  return {
+    ...plan,
+    roadKm: d.sharedKm,
+    totalFare: estimateTotalFare(d.sharedKm, tariff),
+    estDurationMin: Math.max(5, d.sharedMin) + d.secondLegMin + config.dropoffStopMinutes,
+    extras: d.extras,
+    dropoffs: { first: d.first, second: d.second, secondLegKm: d.secondLegKm, secondLegMin: d.secondLegMin },
+  };
+}
+
+/** Offline pair plan for passengers [p0, p1] going to [dest0, dest1] (same or nearby places). */
+export function planPair(passengers, dests, opts = {}) {
+  const tariff = opts.tariff ?? getTariff();
+  const plan = planRide(passengers, aimPoint(dests), { ...opts, tariff });
+  return withDropoffs(plan, dests, tariff);
 }

@@ -5,8 +5,17 @@ export type Gender = 'male' | 'female';
 
 export interface Fare {
   currency: 'EGP';
+  /** Everything the driver is paid by the passengers: the shared fare plus any extras. */
   total: number;
+  /** The shared fare (split exactly in two). */
+  sharedTotal?: number;
+  /** Half of the shared fare. */
   perPassenger: number;
+  /** All passengers' own extras (second drop-off, home pickup). */
+  extras?: number;
+  /** The viewing passenger's own extra, and what they pay in total (half + their extra). */
+  myExtra?: number | null;
+  myShare?: number;
   passengerServiceFee: number;
   platformFee: number;
   driverNet: number;
@@ -121,8 +130,17 @@ export interface PublicRequest {
   createdAt: string;
 }
 
+/** Two drop-offs (destinations up to 3 km apart): who is dropped first and how far the second goes on. */
+export interface DropoffInfo {
+  youAreDroppedFirst: boolean;
+  first: { id: number; name: string };
+  second: { id: number; name: string };
+  secondLegKm: number;
+  freeKm: number;
+}
+
 export interface FeedItem extends PublicRequest {
-  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; minutesFromMyTime: number; pickupTime: string };
+  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; dropoff: DropoffInfo | null; minutesFromMyTime: number; pickupTime: string };
   myJoinRequest: { id: number; status: string } | null;
 }
 
@@ -143,6 +161,8 @@ export interface JoinRequest {
   otherPassenger: PassengerSummary;
   otherArea: Area;
   destination: Destination;
+  myDestination: Destination;
+  dropoff: DropoffInfo | null;
   travelDate: string;
   arrivalTime: string;
   pickupTime: string | null;
@@ -159,6 +179,10 @@ export interface Ride {
   statusReason: string | null;
   passengerCount: number;
   destination: Destination;
+  /** The viewing passenger's own destination. */
+  myDestination: Destination | null;
+  /** Drop-offs in driving order (one when both go to the same place). */
+  dropoffs: { order: number; destination: Destination; passengerIds: number[]; droppedAt: string | null }[];
   checkpoint: CheckpointRef;
   travelDate: string;
   /** The arrival time both passengers chose (HH:MM) and its instant. */
@@ -181,7 +205,7 @@ export interface Ride {
   soloStatus: 'pending' | 'accepted' | 'declined' | null;
   soloDeadline: string | null;
   seating: {
-    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; paymentStatus: string;
+    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; extraFare: number; destinationId: number; dropoffOrder: number; paymentStatus: string;
     paymentMethod: PaymentMethod; boardStatus: 'pending' | 'boarded' | 'no_show'; noShowFee: number; reputation: Reputation; phone?: string; isMe: boolean;
   }[];
   driver: { id: number; name: string; phone?: string; vehicle: Vehicle; reputation: Reputation } | null;

@@ -46,10 +46,14 @@ export function assertCanPay(userId, sharePiasters) {
   }
 }
 
-/** Called inside the match transaction: holds each wallet payer's share. Returns payment method per passenger. */
-export function holdShares(rideId, passengerIds, sharePiasters) {
+/**
+ * Called inside the match transaction: holds each wallet payer's share. Returns payment method per passenger.
+ * @param shares { [passengerId]: piasters } (half the shared fare plus that passenger's own extras)
+ */
+export function holdShares(rideId, shares) {
   const methods = {};
-  for (const pid of passengerIds) {
+  for (const [key, sharePiasters] of Object.entries(shares)) {
+    const pid = Number(key);
     const { payment_method: m } = one('SELECT payment_method FROM users WHERE id = ?', pid);
     methods[pid] = m;
     if (m === 'wallet') {

@@ -59,7 +59,7 @@ export function markPassenger(user, rideId, passengerId, outcome) {
     const other = one("SELECT * FROM ride_seats WHERE ride_id = ? AND passenger_id <> ?", ride.id, passengerId);
     if (other.board_status !== 'no_show') {
       run("UPDATE shared_rides SET solo_status = 'pending', solo_requested_at = ? WHERE id = ?", ts(), ride.id);
-      notify(other.passenger_id, 'partner_no_show_choice', { total: toEgp(ride.total_fare), minutes: config.soloDecisionMinutes }, { rideId: ride.id });
+      notify(other.passenger_id, 'partner_no_show_choice', { total: toEgp(ride.total_fare + (other.extra_fare ?? 0)), minutes: config.soloDecisionMinutes }, { rideId: ride.id });
     } else {
       run('UPDATE shared_rides SET solo_status = NULL WHERE id = ?', ride.id);
     }
@@ -83,7 +83,9 @@ export function soloDecision(user, rideId, raw) {
       cancelForNoShow(ride, user.id, 'partner_no_show');
       return;
     }
-    const extra = ride.total_fare - seat.fare_share;
+    // Travelling alone: the whole shared fare plus this passenger's own extras (e.g. their farther drop-off).
+    const soloFare = ride.total_fare + (seat.extra_fare ?? 0);
+    const extra = soloFare - seat.fare_share;
     let method = seat.payment_method;
     if (method === 'wallet' && payCash) {
       releaseHold(ride.id, user.id);
@@ -91,10 +93,10 @@ export function soloDecision(user, rideId, raw) {
     } else if (method === 'wallet') {
       holdExtraShare(user.id, ride.id, extra);
     }
-    run('UPDATE ride_seats SET fare_share = ?, payment_method = ? WHERE ride_id = ? AND passenger_id = ?', ride.total_fare, method, ride.id, user.id);
+    run('UPDATE ride_seats SET fare_share = ?, payment_method = ? WHERE ride_id = ? AND passenger_id = ?', soloFare, method, ride.id, user.id);
     run("UPDATE shared_rides SET solo_status = 'accepted' WHERE id = ?", ride.id);
-    logEvent(ride.id, user.id, 'solo_accepted', String(ride.total_fare));
-    notify(ride.driver_id, 'solo_accepted', { total: toEgp(ride.total_fare) }, { rideId: ride.id });
+    logEvent(ride.id, user.id, 'solo_accepted', String(soloFare));
+    notify(ride.driver_id, 'solo_accepted', { total: toEgp(soloFare) }, { rideId: ride.id });
   });
 }
 

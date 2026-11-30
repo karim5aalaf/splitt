@@ -7,7 +7,7 @@ import { assertPairCompatible, genderCompatible, slotGap, timeCompatible } from 
 import { cairoClock, planPickup } from '../domain/schedule.js';
 import { minutesOfDay, now } from '../lib/clock.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { getActiveArea, getActiveDestination, getTariff, loadGeo, nearestArea, planRide } from './geoService.js';
+import { destinationsNearby, getActiveArea, getActiveDestination, getTariff, loadGeo, nearestArea, planPair, planRide } from './geoService.js';
 import { ensureCheckpointsNear, planPairPrecise } from './routePlanner.js';
 import { passengerPoint } from '../domain/checkpointSelector.js';
 import { notify } from './notificationService.js';
@@ -46,6 +46,20 @@ function resolveLocation(user, input) {
 }
 
 const point = (r) => ({ areaId: r.area_id, lat: r.pickup_lat, lng: r.pickup_lng });
+const destRow = (id) => one('SELECT * FROM destinations WHERE id = ?', id);
+/** Fare as one passenger of the pair sees it (index 0 = the posted request, 1 = the joining passenger). */
+const pairFare = (plan, viewerIndex) => fareView(plan.totalFare, { extras: plan.extras[0] + plan.extras[1], myExtra: plan.extras[viewerIndex] });
+/** Drop-off details for the viewer: null when both go to the same place. */
+function dropoffView(plan, viewerIndex, dests) {
+  if (!plan.dropoffs) return null;
+  return {
+    youAreDroppedFirst: plan.dropoffs.first === viewerIndex,
+    first: { id: dests[plan.dropoffs.first].id, name: dests[plan.dropoffs.first].name },
+    second: { id: dests[plan.dropoffs.second].id, name: dests[plan.dropoffs.second].name },
+    secondLegKm: plan.dropoffs.secondLegKm,
+    freeKm: config.dropoffFreeKm,
+  };
+}
 const genderOf = (userId) => one('SELECT gender FROM users WHERE id = ?', userId).gender;
 
 function assertPreferences(user, prefs) {
@@ -130,14 +144,16 @@ export function suggestMatchesFor(newReq) {
   const tariff = getTariff();
   const others = all(
     `SELECT r.*, u.gender FROM ride_requests r JOIN users u ON u.id = r.passenger_id
-     WHERE r.status = 'open' AND r.travel_date = ? AND r.destination_id = ? AND r.passenger_id <> ?
+     WHERE r.status = 'open' AND r.travel_date = ? AND r.passenger_id <> ?
        AND u.is_active = 1 AND u.verification_status = 'approved'`,
-    newReq.travel_date, newReq.destination_id, newReq.passenger_id);
+    newReq.travel_date, newReq.passenger_id);
   let sent = 0;
   for (const r of others) {
     if (sent >= config.maxSuggestionsPerRequest) break;
     if (!timeCompatible(r, newReq) || !genderCompatible(r, newReq, r.gender, newUser.gender)) continue;
-    if (!planRide([point(newReq), point(r)], dest, { throwOnFail: false, geo, tariff }).checkpoint) continue;
+    const otherDest = destRow(r.destination_id);
+    if (!destinationsNearby(dest, otherDest)) continue;
+    if (!planPair([point(newReq), point(r)], [dest, otherDest], { throwOnFail: false, geo, tariff }).checkpoint) continue;
     const ins = run('INSERT OR IGNORE INTO match_suggestions (request_id, suggested_request_id, created_at) VALUES (?, ?, ?)', r.id, newReq.id, ts());
     if (ins.changes === 0) continue;
     notify(r.passenger_id, 'match_suggestion', { area: area.name, destination: dest.name, time: newReq.arrival_time },
@@ -235,20 +251,22 @@ export function findCandidates(user, raw = {}) {
   let sql = `SELECT r.*, u.gender FROM ride_requests r JOIN users u ON u.id = r.passenger_id
              WHERE r.status = 'open' AND r.passenger_id <> ? AND u.is_active = 1 AND u.verification_status = 'approved'
                AND r.travel_date IN (${filters.dates.map(() => '?').join(',')})`;
-  if (filters.destinationId) { sql += ' AND r.destination_id = ?'; params.push(filters.destinationId); }
   sql += ' ORDER BY r.travel_date, r.arrival_time, r.id LIMIT 300';
 
   const geo = loadGeo();
   const tariff = getTariff();
   const myRequestIds = all("SELECT id FROM ride_requests WHERE passenger_id = ? AND status IN ('open','matched')", user.id).map((r) => r.id);
+  const myDest = filters.destinationId ? destRow(filters.destinationId) : null;
   const out = [];
   for (const target of all(sql, ...params)) {
     // Joining is booking: only requests still at least 12 hours before their arrival are shown.
     if (matchingDeadline(target.travel_date, target.arrival_time) <= now()) continue;
     if (me.arrival_time && !timeCompatible(me, target)) continue;
     if (!genderCompatible(me, target, user.gender, target.gender)) continue;
-    const dest = one('SELECT * FROM destinations WHERE id = ?', target.destination_id);
-    const plan = planRide([point(target), point(me)], dest, { throwOnFail: false, geo, tariff });
+    const dest = destRow(target.destination_id);
+    if (myDest && !destinationsNearby(dest, myDest)) continue; // Phase 2: same place or within 3 km
+    const dests = [dest, myDest ?? dest];
+    const plan = planPair([point(target), point(me)], dests, { throwOnFail: false, geo, tariff });
     if (!plan.checkpoint) continue; // R9: geographically incompatible → never shown
     const sent = myRequestIds.length
       ? one(`SELECT id, status FROM match_requests WHERE target_request_id = ? AND requester_request_id IN (${myRequestIds.map(() => '?').join(',')})`,
@@ -259,7 +277,8 @@ export function findCandidates(user, raw = {}) {
       pairPreview: {
         checkpoint: { id: plan.checkpoint.id, name: plan.checkpoint.name, landmark: plan.checkpoint.landmark },
         distancesKm: plan.distancesKm,
-        fare: fareView(plan.totalFare),
+        fare: pairFare(plan, 1),
+        dropoff: dropoffView(plan, 1, dests),
         minutesFromMyTime: me.arrival_time ? slotGap(me.arrival_time, target.arrival_time) : 0,
         pickupTime: cairoClock(planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: plan.estDurationMin }).pickupAt),
       },
@@ -272,6 +291,7 @@ export function findCandidates(user, raw = {}) {
 const joinSchema = z.object({
   targetRequestId: z.coerce.number().int().positive(),
   myRequestId: z.coerce.number().int().positive().optional(),
+  destinationId: z.coerce.number().int().positive().optional(), // joining without a request: where I am going (default: the same place)
   ...locationShape,
   ...preferenceShape,
 });
@@ -279,15 +299,16 @@ const joinSchema = z.object({
 /** Finds or creates the requester's own request for the target's destination/date/slot. */
 function requesterRequestFor(user, target, input, { create }) {
   if (input.myRequestId) return getOwnRequest(user, input.myRequestId);
+  const destinationId = input.destinationId ?? target.destination_id;
   const existing = one(
     `SELECT * FROM ride_requests WHERE passenger_id = ? AND status = 'open' AND travel_date = ? AND arrival_time = ? AND destination_id = ?`,
-    user.id, target.travel_date, target.arrival_time, target.destination_id);
+    user.id, target.travel_date, target.arrival_time, destinationId);
   if (existing) return existing;
   const loc = resolveLocation(user, input);
   assertPreferences(user, input);
-  const fields = { travelDate: target.travel_date, arrivalTime: target.arrival_time, destinationId: target.destination_id,
+  const fields = { travelDate: target.travel_date, arrivalTime: target.arrival_time, destinationId,
     flexMinutes: 0, womenOnly: !!input.womenOnly };
-  if (!create) return { id: 0, passenger_id: user.id, status: 'open', destination_id: target.destination_id, travel_date: target.travel_date,
+  if (!create) return { id: 0, passenger_id: user.id, status: 'open', destination_id: destinationId, travel_date: target.travel_date,
     arrival_time: target.arrival_time, area_id: loc.areaId, pickup_lat: loc.lat, pickup_lng: loc.lng, flex_minutes: 0, women_only: fields.womenOnly ? 1 : 0 };
   return insertRequest(user, fields, loc, { requireCheckpoint: false });
 }
@@ -300,16 +321,19 @@ function validateJoin(user, input, { create, plan: givenPlan, skipPlan = false }
   if (!targetUser.is_active || targetUser.verification_status !== 'approved') throw conflict('TARGET_NOT_OPEN', 'This ride request is no longer available.');
   if (target.passenger_id === user.id) throw badRequest('SELF_MATCH', 'You cannot join your own ride request.');
   const mine = requesterRequestFor(user, target, input, { create });
-  assertPairCompatible(mine, target, { requester: user.gender, target: targetUser.gender });
   const dest = getActiveDestination(target.destination_id);
-  const plan = skipPlan ? null : givenPlan ?? planRide([point(target), point(mine)], dest); // throws AREAS_NOT_COMPATIBLE etc.
-  return { target, mine, plan, dest };
+  const myDest = getActiveDestination(mine.destination_id);
+  assertPairCompatible(mine, target, { requester: user.gender, target: targetUser.gender },
+    { destinationsNearby: destinationsNearby(dest, myDest) });
+  const dests = [dest, myDest];
+  const plan = skipPlan ? null : givenPlan ?? planPair([point(target), point(mine)], dests); // throws AREAS_NOT_COMPATIBLE etc.
+  return { target, mine, plan, dest, dests };
 }
 
 /** Validates the join, then picks the best checkpoint with real routes (Google/OpenStreetMap) when available. */
 async function preciseJoinPlan(user, input) {
   const pre = validateJoin(user, input, { create: false, skipPlan: true });
-  const plan = await planPairPrecise([point(pre.target), point(pre.mine)], pre.dest);
+  const plan = await planPairPrecise([point(pre.target), point(pre.mine)], pre.dests);
   return { ...pre, plan };
 }
 
@@ -317,7 +341,7 @@ async function preciseJoinPlan(user, input) {
 export async function previewJoin(user, raw) {
   assertCanBook(user);
   const input = joinSchema.parse(raw);
-  const { target, mine, plan } = await preciseJoinPlan(user, input);
+  const { target, mine, plan, dests } = await preciseJoinPlan(user, input);
   const pickup = planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: plan.estDurationMin });
   return {
     target: publicRequestView(target),
@@ -328,7 +352,8 @@ export async function previewJoin(user, raw) {
     distancesKm: plan.distancesKm,
     pickupMinutes: plan.pickupMinutes ?? null,
     routeSource: plan.source,
-    fare: fareView(plan.totalFare),
+    fare: pairFare(plan, 1),
+    dropoff: dropoffView(plan, 1, dests),
   };
 }
 
@@ -339,7 +364,8 @@ export async function sendJoinRequest(user, raw) {
   const { plan: precise } = await preciseJoinPlan(user, input); // network calls happen outside the transaction
   const result = tx(() => {
     const { target, mine, plan } = validateJoin(user, input, { create: true, plan: precise });
-    assertCanPay(user.id, splitFare(plan.totalFare).perPassenger);
+    assertCanPay(user.id, splitFare(plan.totalFare).perPassenger + plan.extras[1]);
+    const dropFirst = plan.dropoffs ? (plan.dropoffs.first === 0 ? 'target' : 'requester') : null;
 
     const reverse = one("SELECT id FROM match_requests WHERE requester_request_id = ? AND target_request_id = ? AND status = 'pending'",
       target.id, mine.id);
@@ -352,18 +378,21 @@ export async function sendJoinRequest(user, raw) {
       if (existing.status === 'rejected') throw conflict('PREVIOUSLY_REJECTED', 'This passenger declined your earlier request.');
       if (existing.status === 'accepted') throw conflict('ALREADY_MATCHED', 'You are already matched with this ride.');
       run(`UPDATE match_requests SET status = 'pending', proposed_checkpoint_id = ?, proposed_total_fare = ?, proposed_distance_km = ?,
-             proposed_duration_min = ?, created_at = ?, responded_at = NULL WHERE id = ?`,
-        plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin, ts(), existing.id);
+             proposed_duration_min = ?, target_extra = ?, requester_extra = ?, dropoff_first = ?, second_leg_km = ?,
+             created_at = ?, responded_at = NULL WHERE id = ?`,
+        plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin, plan.extras[0], plan.extras[1], dropFirst,
+        plan.dropoffs?.secondLegKm ?? null, ts(), existing.id);
       matchId = existing.id;
     } else {
       const info = run(
         `INSERT INTO match_requests (requester_request_id, target_request_id, proposed_checkpoint_id, proposed_total_fare,
-           proposed_distance_km, proposed_duration_min, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`, mine.id, target.id, plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin, ts());
+           proposed_distance_km, proposed_duration_min, target_extra, requester_extra, dropoff_first, second_leg_km, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, mine.id, target.id, plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin,
+        plan.extras[0], plan.extras[1], dropFirst, plan.dropoffs?.secondLegKm ?? null, ts());
       matchId = Number(info.lastInsertRowid);
     }
     notify(target.passenger_id, 'match_request_received',
-      { checkpoint: plan.checkpoint.name, date: target.travel_date, time: target.arrival_time, share: fareView(plan.totalFare).perPassenger },
+      { checkpoint: plan.checkpoint.name, date: target.travel_date, time: target.arrival_time, share: pairFare(plan, 0).myShare },
       { matchRequestId: matchId, requestId: target.id });
     return one('SELECT * FROM match_requests WHERE id = ?', matchId);
   });
@@ -420,7 +449,7 @@ export function acceptMatchRequest(user, id) {
       notify(requester.passenger_id, 'match_request_closed', { reason: 'checkpoint_unavailable' }, { matchRequestId: m.id });
       return { error: conflict('CHECKPOINT_UNAVAILABLE', 'The proposed meeting checkpoint is no longer available. Ask the passenger to send a new request.') };
     }
-    const share = splitFare(m.proposed_total_fare).perPassenger;
+    const share = splitFare(m.proposed_total_fare).perPassenger + (m.target_extra ?? 0);
     assertCanPay(target.passenger_id, share);
 
     const created = createSharedRide(m, target, requester); // A = target (original poster), B = requester
@@ -436,7 +465,7 @@ export function acceptMatchRequest(user, id) {
     const seatOf = (pid) => created.seating.seats.find((s) => s.passengerId === pid).seat;
     for (const r of [target, requester]) {
       notify(r.passenger_id, 'passengers_matched',
-        { checkpoint: created.checkpoint.name, date: target.travel_date, time: created.pickupTime, seat: seatOf(r.passenger_id), share: created.fare.perPassenger / 100 },
+        { checkpoint: created.checkpoint.name, date: target.travel_date, time: created.pickupTime, seat: seatOf(r.passenger_id), share: created.shareOf(r.passenger_id) / 100 },
         { rideId: created.rideId });
     }
     notify(requester.passenger_id, 'match_request_accepted', {}, { rideId: created.rideId, matchRequestId: m.id });

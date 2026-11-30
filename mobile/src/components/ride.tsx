@@ -10,8 +10,10 @@ import { Badge, Button, Card, colors, confirm, Field, H2, InfoRow, Muted, notify
 
 /** Same numbers on both sides: the passenger view shows the share, the driver view shows the net. */
 export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number }) {
-  const share = myShare ?? fare.perPassenger;
-  const solo = share >= fare.total;
+  const share = myShare ?? fare.myShare ?? fare.perPassenger;
+  const solo = share >= (fare.sharedTotal ?? fare.total);
+  const myExtra = fare.myExtra ?? 0;
+  const extras = fare.extras ?? 0;
   return (
     <Card>
       <SectionTitle>{mode === 'passenger' ? t('Your fare') : t('Earnings')}</SectionTitle>
@@ -19,8 +21,14 @@ export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mo
         <>
           <View style={st.bigRow}>
             <Text style={st.big}>{egp(share)}</Text>
-            <Muted>{solo ? t('full fare — travelling alone') : t('your 50% share')}</Muted>
+            <Muted>{solo ? t('full fare — travelling alone') : myExtra ? t('half the fare + your extra') : t('your 50% share')}</Muted>
           </View>
+          {myExtra && !solo ? (
+            <>
+              <InfoRow label={t('Half of the shared fare')} value={egp(fare.perPassenger)} />
+              <InfoRow label={t('Your extra drop-off distance')} value={egp(myExtra)} />
+            </>
+          ) : null}
           <InfoRow label={t('Total ride fare')} value={egp(fare.total)} />
           <InfoRow label={t('Split between')} value={solo ? t('Only you (your partner did not come)') : t('2 passengers')} />
           <InfoRow label={t('Service fee for you')} value={egp(fare.passengerServiceFee)} />
@@ -34,7 +42,8 @@ export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mo
             <Text style={st.big}>{egp(fare.driverNet)}</Text>
             <Muted>{t('you keep')}</Muted>
           </View>
-          <InfoRow label={t('Total fare (2 × 50%)')} value={egp(fare.total)} />
+          <InfoRow label={t('Total fare (2 × 50%)')} value={egp(fare.sharedTotal ?? fare.total)} />
+          {extras ? <InfoRow label={t("Passengers' extras")} value={`+ ${egp(extras)}`} /> : null}
           <InfoRow label={t('Splitt fixed fee')} value={`− ${egp(fare.platformFee)}`} />
         </>
       )}
@@ -108,9 +117,20 @@ export function RideHeader({ ride }: { ride: Ride }) {
         </Row>
         <Muted>{t('Ride #{id}', { id: ride.id })}</Muted>
       </Row>
-      <Text style={st.dest}>{ride.destination.name}</Text>
+      <Text style={st.dest}>{ride.dropoffs?.length > 1 ? ride.dropoffs.map((d) => d.destination.name).join(' → ') : ride.destination.name}</Text>
       <Muted>{prettyDate(ride.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(ride.pickupTime), a: prettyTime(ride.arrivalTime) })}</Muted>
       <Muted>{t('2 passengers · ~{km} km · ~{min} min', { km: num(ride.distanceKm), min: num(ride.estDurationMin) })}</Muted>
+      {ride.dropoffs?.length > 1 ? (
+        <View style={{ marginTop: 8 }}>
+          {ride.dropoffs.map((d) => (
+            <InfoRow key={d.order} label={t('Drop-off {n}', { n: num(d.order) })}
+              value={`${d.destination.name} · ${d.passengerIds.map((pid) => {
+                const p = ride.seating.find((x) => x.passengerId === pid);
+                return p?.isMe ? t('You') : (p?.name ?? '').split(' ')[0];
+              }).join(', ')}`} />
+          ))}
+        </View>
+      ) : null}
       {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
     </Card>
   );

@@ -73,6 +73,16 @@ const MIGRATIONS = [
   ['shared_rides', 'drivers_notified_at', 'TEXT'], // when the ride was opened to drivers (2 h before pickup)
   ['shared_rides', 'driver_bonus', 'INTEGER NOT NULL DEFAULT 0'], // piasters Splitt adds if no driver took it in time
   ['shared_rides', 'bonus_offered_at', 'TEXT'],
+  // Nearby destinations: two drop-offs. Fares stay 'shared base split 50/50' + each passenger's own extras.
+  ['match_requests', 'target_extra', 'INTEGER NOT NULL DEFAULT 0'], // piasters the posting passenger pays on top of half
+  ['match_requests', 'requester_extra', 'INTEGER NOT NULL DEFAULT 0'],
+  ['match_requests', 'dropoff_first', "TEXT CHECK (dropoff_first IN ('target','requester'))"], // NULL = one drop-off
+  ['match_requests', 'second_leg_km', 'REAL'],
+  ['shared_rides', 'extras_fare', 'INTEGER NOT NULL DEFAULT 0'], // sum of the passengers' extras (all to the driver)
+  ['ride_seats', 'extra_fare', 'INTEGER NOT NULL DEFAULT 0'], // included in fare_share
+  ['ride_seats', 'destination_id', 'INTEGER REFERENCES destinations(id)'],
+  ['ride_seats', 'dropoff_order', 'INTEGER NOT NULL DEFAULT 1'],
+  ['ride_seats', 'dropped_at', 'TEXT'],
 ];
 
 function migrate(d) {

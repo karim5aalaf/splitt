@@ -93,6 +93,12 @@ export const config = {
   maxPickupDriveMinutes: 15,
   // Two destinations closer than this are treated as the same place (e.g. two gates of a campus).
   sameDestinationMeters: 300,
+  // Nearby destinations (owner decision): two passengers whose destinations are within this distance
+  // can share one car with two drop-offs. The shortest route decides who is dropped first; the second
+  // passenger pays the extra road distance beyond the first free km (rounded up to EGP 5).
+  nearbyDestinationKm: 3,
+  dropoffFreeKm: 1,
+  dropoffStopMinutes: 2,
   // Two meeting places closer than this are the same checkpoint.
   sameCheckpointMeters: 80,
 

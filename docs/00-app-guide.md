@@ -1,0 +1,127 @@
+# Splitt: what the app does (plain-language guide)
+
+This guide describes the app as it is now, then what is still being built. It is updated after every build phase.
+
+## The idea in one line
+
+Two passengers going to the same place at the same time share one car, meet at a fixed public meeting point near them ("checkpoint"), and each pays half the fare. The driver pays Splitt a fixed EGP 5 per completed ride.
+
+## Who uses it
+
+| Who | What they do |
+|---|---|
+| **Passenger** | Books a trip, finds a partner, rides, pays half |
+| **Driver** | Takes matched rides, picks both passengers up, drives them, gets paid |
+| **Admin (you)** | Approves people, manages places and prices, watches rides and payments |
+
+The app works in **English and Arabic** (right-to-left), on phones (iPhone and Android) and in a web browser.
+
+---
+
+## 1. Signing up
+
+1. **Welcome screen:** shows the four steps of Splitt and the language switch. The passenger or driver chooses who they are.
+2. **Sign-up steps:** name, phone, password, gender, date of birth (must be 18+), national ID number and home area. Each step shows its own clear errors.
+3. **Phone check:** an SMS code proves the phone belongs to them. In test mode the code is shown on screen.
+4. **Documents:**
+   - passengers upload their ID
+   - drivers upload ID, driving licence, car licence and car details
+5. **Terms:** they must accept the Terms of Use, Privacy Policy and, for drivers, the Driver Partner Agreement. Each acceptance is recorded.
+6. **Waiting for approval:** the account can sign in but cannot book or drive until an admin approves it. **The admin can only approve once every required document is uploaded.**
+
+Also available: sign in, forgot password (SMS code), and admin sign-in with a second SMS code in production.
+
+## 2. Booking a trip (passenger)
+
+On **Book**:
+1. **Where to?** Search any place (university, office, mall) or tap a popular destination.
+2. **Where from?** "Use my current location", search a street, or pick the area from a list. The passenger is not picked up at home: Splitt chooses a public meeting point near them.
+3. **When?** A date from tomorrow up to **7 days ahead**, then **the time they want to arrive** (every 30 minutes). Times less than **12 hours away** are greyed out.
+4. **Flexibility:** "Exact time" or "±30 min" (they can share with someone arriving 30 minutes earlier or later).
+5. **Women only** (for female passengers): matched only with women.
+6. **Repeat every week:** for university or work. Each trip is posted automatically 2 days before.
+7. **Review:** from, to, date, arrive-by time, pickup ("worked out for you"), "You pay 50%", payment method, no service fee.
+8. **Done:** shows the **estimated pickup time** (for example "arrive 9:00 → pickup 7:25"), the proposed meeting point on a map, the estimated share, and any passengers they can join right away.
+
+**How the pickup time is worked out:** arrival time − expected drive time (30% slower on Sunday–Thursday 7–10 am and 3–7 pm) − a safety margin (10 minutes + 20% of the drive), rounded down to 5 minutes.
+
+## 3. Finding a partner
+
+- **Find rides:** a list of other passengers' requests that fit: the same destination or one **up to 3 km away**, same date, arrival within the flexibility, a shared meeting point, and women-only respected. Each card shows the person (verified badge, reliability), the meeting point, pickup time, arrival time and **your exact share**.
+- **Ask to join:** sends a request. The other passenger sees it under **Requests** and taps **Accept** or **Decline**.
+- **Automatic suggestions:** when a compatible passenger books, both are notified.
+- **Two drop-offs:** when the two destinations differ (up to 3 km apart), the car drops the nearer one first. That passenger pays exactly half. The other pays half plus the extra road distance beyond the first free km (EGP 6/km, rounded up to EGP 5). Both see this before they agree.
+- When both agree, the **shared ride is created**: the meeting point, pickup time and fare become final.
+- A request with no partner closes **12 hours before its arrival time** ("No partner was found in time"). Nobody pays.
+
+## 4. The driver
+
+- A matched ride appears in the driver's **Available rides** list **2 hours before pickup**, only in the driver's own areas.
+- If nobody has taken it **45 minutes before pickup**, Splitt adds an **EGP 10 bonus**.
+- If still no driver **30 minutes before pickup**, the ride is cancelled, both passengers are told, and nobody pays.
+- A driver cannot take two rides whose times overlap.
+- **On the trip:** directions to the meeting point → "I've arrived" → mark each passenger **Boarded** or **No-show** → **Start trip** → **Complete**.
+- **Earnings:** each trip's fare, the EGP 5 Splitt fee, any bonus, and the total.
+
+## 5. Money
+
+- **Fare:** EGP 25 start + **EGP 6 per km**, minimum EGP 60 (the admin can change these). Each passenger pays exactly **half**.
+- **Paying:** cash to the driver, or from the **Splitt wallet**. The wallet is topped up in the app (test mode for now; a real payment gateway is still to be connected). The share is reserved when the ride is confirmed and paid when the trip is completed.
+- **Splitt's income:** a fixed **EGP 5 per completed ride**, paid by the driver. Passengers pay no service fee.
+
+## 6. When someone doesn't come (current rules)
+
+- **A passenger doesn't come:** the driver marks them as no-show. The passenger who came chooses within 10 minutes: **travel alone and pay the full fare**, or **cancel at no cost**.
+  - The first no-show is a warning.
+  - From the second no-show, the absent passenger is charged their half, which goes to the driver.
+- **The driver doesn't come:** 60 minutes after pickup with no arrival, the ride is cancelled and all money is returned.
+
+*(Phase 5 replaces these with the new lateness rules below.)*
+
+## 7. Safety and trust
+
+- Every account is checked by an admin, with ID documents.
+- **Verified** badge, **reliability** (attended rides vs no-shows) and **ratings** after each trip.
+- **Women-only** rides.
+- Phone numbers are shown only inside a confirmed ride.
+- **Share my trip:** a live link for family.
+- **SOS** button with Egypt's emergency numbers (police 122, ambulance 123, tourist police 126).
+- Identity documents are encrypted on the server.
+
+## 8. Notifications (Alerts)
+
+Join requests, accepted rides, driver assigned, driver arrived, trip started, ride expired, no-shows, bonus offers and reminders, in the person's language.
+
+## 9. Admin
+
+- **Overview:** numbers at a glance.
+- **People:** approve or reject passengers and drivers after viewing their documents; suspend accounts.
+- **Places:** areas, which areas are neighbours, meeting points (with photos), destinations, and the fare settings.
+- **Rides:** every ride with its status, passengers, driver and money.
+
+## 10. For testing on your computer
+
+- **Splitt icon on the Desktop** (or `Start Splitt.cmd`): starts everything and opens the app.
+- **`Reset Splitt demo data.cmd`:** saves a backup, then reloads fresh demo people and trips.
+- Demo accounts are listed in `README.md` (password `Passw0rd!`).
+
+---
+
+## Build status
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Booking by arrival time, 2-hour driver dispatch, EGP 10 bonus, EGP 6/km | ✅ Done and on GitHub |
+| 2 | Nearby destinations (within 3 km) with two drop-offs; the second passenger pays the distance beyond the first free km | ✅ Done and on GitHub |
+| 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | In progress |
+| 4 | Driver trip stop by stop | Planned |
+| 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | Planned |
+| 6 | Round trip and weekly plan with the same partner | Planned |
+| 7 | Import many more meeting points for all areas | Planned |
+| 8 | Updated legal texts, Arabic, test checklist, final checks | Planned |
+
+## Still needed outside the app (before a public launch)
+
+- Legal advice on Egypt's ride-hailing licence.
+- A real server, an SMS provider and a payment gateway (see `docs/05-launch-setup.md`).
+- Apple and Google developer accounts to publish the app.

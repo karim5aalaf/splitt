@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { rideDestinationLabel } from '../../../components/dropoff';
 import React from 'react';
 import { Text } from 'react-native';
 import { VerificationBanner } from '../../../components/shared-screens';
@@ -26,7 +27,7 @@ export default function DriverRides() {
         <Badge label={t(RIDE_STATUS[r.status].label)} tone={RIDE_STATUS[r.status].tone} />
         <Muted>{prettyDate(r.travelDate)}</Muted>
       </Row>
-      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {r.destination.name}</Text>
+      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {rideDestinationLabel(r)}</Text>
       <InfoRow label={t('Pickup')} value={prettyTime(r.pickupTime)} />
       <InfoRow label={t('Be at checkpoint')} value={cairoTime(r.checkpointArrivalAt)} />
       <InfoRow label={t('Your earnings')} value={egp(r.fare.driverNet)} strong />
