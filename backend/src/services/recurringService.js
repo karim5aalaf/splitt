@@ -137,10 +137,17 @@ export function generateDue({ onlyId } = {}) {
           ...(r.return_arrival_time ? { returnArrivalTime: r.return_arrival_time } : {}),
           ...(r.pickup_mode === 'home' ? { pickupMode: 'home', lat: r.home_lat, lng: r.home_lng, homeAddress: r.home_address ?? undefined } : {}),
         }, { recurringId: r.id });
-        if (req.returnRequest) suggestMatchesFor(req.returnRequest);
-        const dest = one('SELECT name FROM destinations WHERE id = ?', r.destination_id).name;
-        notify(user.id, 'recurring_posted', { destination: dest, date, time: r.arrival_time }, { requestId: req.id });
-        suggestMatchesFor(req);
+        // A weekly partner whose own repeating ride is on: the trip is booked with them right after
+        // (one "Booked with …" alert), so no "posted" alert and no suggestions to other passengers.
+        const withPartner = one(`SELECT 1 AS x FROM partnerships p JOIN recurring_bookings o
+            ON o.id = CASE WHEN p.recurring_a_id = ? THEN p.recurring_b_id ELSE p.recurring_a_id END
+          WHERE p.status = 'active' AND ? IN (p.recurring_a_id, p.recurring_b_id) AND o.is_active = 1`, r.id, r.id);
+        if (!withPartner) {
+          if (req.returnRequest) suggestMatchesFor(req.returnRequest);
+          const dest = one('SELECT name FROM destinations WHERE id = ?', r.destination_id).name;
+          notify(user.id, 'recurring_posted', { destination: dest, date, time: r.arrival_time }, { requestId: req.id });
+          suggestMatchesFor(req);
+        }
         posted++;
       } catch (e) {
         if (!(e instanceof AppError)) throw e;

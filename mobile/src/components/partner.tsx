@@ -5,7 +5,7 @@ import { prettyTime, WEEKDAYS } from '../lib/format';
 import { listSep, t } from '../lib/i18n';
 import { useLoader } from '../lib/session';
 import type { Partnership, Ride } from '../lib/types';
-import { Badge, Button, Card, Chips, Muted, notifyUser, Row, SectionTitle } from './ui';
+import { Badge, Button, Card, Chips, confirm, Muted, notifyUser, Row, SectionTitle } from './ui';
 
 const dayList = (days: number[]) => days.map((d) => t(WEEKDAYS[d])).join(listSep());
 
@@ -22,7 +22,10 @@ export function WeeklyPartnerCard({ ride }: { ride: Ride }) {
   const { data, reload } = useLoader(() => api.get<Partnership[]>('/passenger/partnerships'), [ride.id]);
   const [days, setDays] = useState<number[]>([]);
   // Only someone you actually rode with (neither of you was a no-show).
-  if (!partnerSeat || !data || ['cancelled', 'expired'].includes(ride.status) || ride.seating.some((s) => s.boardStatus === 'no_show')) return null;
+  // Only after a completed trip together, with nobody missing it (an existing partnership is still shown).
+  const p0 = data?.find((x) => x.partner.id === partnerSeat?.passengerId);
+  if (!partnerSeat || !data || ride.seating.some((s) => s.boardStatus === 'no_show')) return null;
+  if (ride.status !== 'completed' && !p0) return null;
   const p = data.find((x) => x.partner.id === partnerSeat.passengerId);
   const name = partnerSeat.name.split(' ')[0];
 
@@ -44,7 +47,12 @@ export function WeeklyPartnerCard({ ride }: { ride: Ride }) {
             <Muted style={{ flex: 1 }}>{t('You ride with {name} every {days}.', { name, days: dayList(p.weekdays) })}</Muted>
             <Badge label={t('Weekly partner')} tone="good" />
           </Row>
-          <Button small variant="ghost" title={t('Stop riding together')} onPress={async () => { if (await act(`/passenger/partnerships/${p.id}/end`)) reload(); }} />
+          <Button small variant="ghost" title={t('Stop riding together')} onPress={async () => {
+            if (!(await confirm(t('Stop riding with {name}?', { name }),
+              t('{name} is told. Your repeating ride stays, but your trips are no longer booked together. Trips already booked stay as they are.', { name }),
+              t('Stop'), true))) return;
+            if (await act(`/passenger/partnerships/${p.id}/end`)) reload();
+          }} />
         </>
       ) : p.direction === 'outgoing' ? (
         <>
@@ -68,7 +76,12 @@ export function PartnerInvite({ p, onDone }: { p: Partnership; onDone: () => voi
       </Muted>
       <Row>
         <Button style={{ flex: 1 }} small variant="ghost" title={t('Decline')} onPress={async () => { if (await act(`/passenger/partnerships/${p.id}/decline`)) onDone(); }} />
-        <Button style={{ flex: 2 }} small title={t('Accept: ride every week')} onPress={async () => { if (await act(`/passenger/partnerships/${p.id}/accept`)) onDone(); }} />
+        <Button style={{ flex: 2 }} small title={t('Accept: ride every week')} onPress={async () => {
+          if (!(await act(`/passenger/partnerships/${p.id}/accept`))) return;
+          notifyUser(t('You ride with {name} every week', { name: p.partner.name }),
+            t('A repeating ride for every {days} is now in My trips. Your trips together are booked automatically 2 days before.', { days: dayList(p.weekdays) }));
+          onDone();
+        }} />
       </Row>
     </View>
   );

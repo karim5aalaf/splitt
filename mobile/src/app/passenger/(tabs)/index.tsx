@@ -27,7 +27,9 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{r.destination.name}</Text>
           <Row style={{ gap: 5, marginTop: 2 }}>
             <Icon name="clock" size={14} color={colors.muted} />
-            <Muted>{t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · {t('from {area}', { area: r.area.name })}</Muted>
+            <Muted>{r.returnOf
+              ? `${t('Back by {time}', { time: prettyTime(r.arrivalTime) })} · ${t('from {area}', { area: r.proposedCheckpoint?.name ?? r.area.name })}`
+              : `${t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · ${t('from {area}', { area: r.area.name })}`}</Muted>
           </Row>
         </View>
       </Row>
@@ -42,7 +44,7 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
         r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} + home pickup charge', { share: egp(r.estimatedFare.perPassenger) })} /> : null
       ) : r.status === 'open' && r.proposedCheckpoint ? (
         <>
-          <InfoRow label={t('Proposed meeting point')} value={r.proposedCheckpoint.name} />
+          <InfoRow label={r.returnOf ? t('Pickup') : t('Proposed meeting point')} value={r.proposedCheckpoint.name} />
           {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} of {total}', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} /> : null}
         </>
       ) : null}
@@ -77,6 +79,9 @@ function RecurringCard({ r, onChanged }: { r: Recurring; onChanged: () => void }
       <Muted>{r.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep())} · {t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · {t('from {area}', { area: r.area.name })}</Muted>
       {r.returnArrivalTime ? <Muted>{t('Way back: back by {time}', { time: prettyTime(r.returnArrivalTime) })}</Muted> : null}
       {r.partner ? <Badge label={t('Weekly partner: {name}', { name: r.partner.name })} tone="good" /> : null}
+      <Muted style={{ marginTop: 4 }}>{r.isActive
+        ? t('Each trip is posted automatically 2 days before.')
+        : t('Paused: no new trips are posted. Trips already posted stay booked; cancel them under Upcoming if you do not need them.')}</Muted>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Button small variant="secondary" title={r.isActive ? t('Pause') : t('Resume')} onPress={async () => {
           await api.post(`/passenger/recurring/${r.id}/${r.isActive ? 'pause' : 'resume'}`);
@@ -102,7 +107,8 @@ export default function MyTrips() {
   const reqs = data?.requests ?? [];
   // A ride you were marked absent from is over for you, even while it goes on for your partner.
   const isActive = (r: OwnRequest) => (r.status === 'open' || r.status === 'matched') && !r.sharedRide?.missed;
-  const active = reqs.filter(isActive);
+  // Upcoming: soonest first (the list comes newest first, which suits the history).
+  const active = reqs.filter(isActive).sort((a, b) => `${a.travelDate} ${a.arrivalTime}`.localeCompare(`${b.travelDate} ${b.arrivalTime}`));
   const past = reqs.filter((r) => !isActive(r));
   const tomorrow = meta?.bookableDates[0];
 

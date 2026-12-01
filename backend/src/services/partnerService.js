@@ -45,7 +45,7 @@ export function proposePartner(user, rideId, raw) {
     if (!ride) throw notFound('Ride');
     if (![ride.passenger_a_id, ride.passenger_b_id].includes(user.id)) throw forbidden('NOT_YOUR_RIDE', 'This is not your ride.');
     const missed = one("SELECT COUNT(*) AS n FROM ride_seats WHERE ride_id = ? AND board_status = 'no_show'", ride.id).n > 0;
-    if (['cancelled', 'expired'].includes(ride.status) || missed) throw conflict('RIDE_NOT_SHARED', 'You can only invite someone you actually shared a ride with.');
+    if (ride.status !== 'completed' || missed) throw conflict('RIDE_NOT_SHARED', 'You can invite your partner once you have completed a ride together.');
     const other = ride.passenger_a_id === user.id ? ride.passenger_b_id : ride.passenger_a_id;
     if (between(user.id, other)) throw conflict('ALREADY_PARTNERS', 'You already ride together every week, or an invitation is waiting.');
     const info = run('INSERT INTO partnerships (passenger_a_id, passenger_b_id, ride_id, weekdays, created_at) VALUES (?, ?, ?, ?, ?)',

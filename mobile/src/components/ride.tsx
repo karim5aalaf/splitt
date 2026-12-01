@@ -151,6 +151,7 @@ export function RideHeader({ ride }: { ride: Ride }) {
         <Row>
           <Badge label={t(s.label)} tone={s.tone} />
           {ride.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
+          {ride.wayBack ? <Badge label={t('Way back')} tone="info" /> : null}
         </Row>
         <Muted>{t('Ride #{id}', { id: ride.id })}</Muted>
       </Row>

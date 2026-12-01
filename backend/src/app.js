@@ -161,7 +161,7 @@ export function createApp() {
       destinations: all('SELECT id, name, address, lat, lng FROM destinations WHERE is_active = 1 AND is_featured = 1 ORDER BY name'),
       maps: { provider: mapsProvider(), staticImages: googleEnabled() },
       checkpoints: all(`SELECT c.id, c.name, c.landmark, c.lat, c.lng, c.area_id AS areaId FROM checkpoints c
-                        JOIN areas a ON a.id = c.area_id WHERE c.is_active = 1 AND a.is_active = 1 ORDER BY c.name`),
+                        JOIN areas a ON a.id = c.area_id WHERE c.is_active = 1 AND a.is_active = 1 AND c.source <> 'return_start' ORDER BY c.name`),
     });
   });
 

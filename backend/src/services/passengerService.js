@@ -11,6 +11,7 @@ import { destinationsNearby, getActiveArea, getActiveDestination, getTariff, loa
 import { ensureCheckpointsNear, planPairPrecise } from './routePlanner.js';
 import { distFor, homePoint, pairPickupTimes, pickupOfRequest, pickupPoints, planJson, withPickups } from './pickupService.js';
 import { passengerPoint } from '../domain/checkpointSelector.js';
+import { haversineKm } from '../lib/geo.js';
 import { notify } from './notificationService.js';
 import { time as clockText } from '../i18n/notifications.js';
 import { cancelByPassenger, createSharedRide, getRideOr404, openRideToDrivers } from './rideService.js';
@@ -49,7 +50,25 @@ function resolveLocation(user, input) {
   return { areaId, lat: r3(input.lat), lng: r3(input.lng) };
 }
 
-const point = (r) => ({ areaId: r.area_id, lat: r.pickup_lat, lng: r.pickup_lng });
+const point = (r) => ({ areaId: r.area_id, lat: r.pickup_lat, lng: r.pickup_lng, fixed: returnStartOf(r) });
+/** The way back's pickup: the point at the place the passenger went to (null for other requests). */
+function returnStartOf(r) {
+  if (!r.return_of || !r.proposed_checkpoint_id || r.pickup_lat == null) return null;
+  const cp = one('SELECT * FROM checkpoints WHERE id = ? AND is_active = 1', r.proposed_checkpoint_id);
+  return cp && haversineKm(cp, { lat: r.pickup_lat, lng: r.pickup_lng }) <= 0.2 ? cp : null;
+}
+
+/** Pickup point for the way back, at the destination itself: an existing meeting point right there, or a new one used only for the way back. */
+function returnStartFor(dest, areaId) {
+  const near = all('SELECT * FROM checkpoints WHERE is_active = 1').find((c) => haversineKm(c, dest) * 1000 < config.sameCheckpointMeters);
+  if (near) return near;
+  const own = one("SELECT * FROM checkpoints WHERE source = 'return_start' AND area_id = ? AND name IN (?, ?)", areaId, dest.name, `${dest.name} (pickup)`);
+  if (own) return own;
+  const name = one('SELECT 1 FROM checkpoints WHERE area_id = ? AND name = ?', areaId, dest.name) ? `${dest.name} (pickup)` : dest.name;
+  const info = run("INSERT INTO checkpoints (area_id, name, landmark, lat, lng, is_active, source) VALUES (?, ?, ?, ?, ?, 1, 'return_start')",
+    areaId, name, dest.address ?? null, dest.lat, dest.lng);
+  return one('SELECT * FROM checkpoints WHERE id = ?', Number(info.lastInsertRowid));
+}
 const destRow = (id) => one('SELECT * FROM destinations WHERE id = ?', id);
 /** Fare as one passenger of the pair sees it (index 0 = the posted request, 1 = the joining passenger). */
 const pairFare = (plan, viewerIndex) => fareView(plan.totalFare, { extras: plan.extras[0] + plan.extras[1], myExtra: plan.extras[viewerIndex] });
@@ -164,7 +183,7 @@ function insertReturn(user, input, outbound, recurringId) {
   const req = insertRequest(user, {
     travelDate: date, arrivalTime: input.returnArrivalTime, destinationId: back.id,
     flexMinutes: input.flexMinutes ?? 0, womenOnly: !!input.womenOnly, recurringId,
-  }, { areaId: area.id, lat: r3(dest.lat), lng: r3(dest.lng) }, { requireCheckpoint: false });
+  }, { areaId: area.id, lat: r3(dest.lat), lng: r3(dest.lng), fixed: returnStartFor(dest, area.id) }, { requireCheckpoint: false });
   run('UPDATE ride_requests SET return_of = ? WHERE id = ?', outbound.id, req.id);
   return one('SELECT * FROM ride_requests WHERE id = ?', req.id);
 }

@@ -197,6 +197,9 @@ export default function Book() {
               <InfoRow label={t('To')} value={result.returnRequest.destination.name} />
               <InfoRow label={t('Back by')} value={prettyTime(result.returnRequest.arrivalTime)} strong />
               {result.returnRequest.pickupTime ? <InfoRow label={t('Estimated pickup')} value={prettyTime(result.returnRequest.pickupTime)} /> : null}
+              {result.returnRequest.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} (total {total})', {
+                share: egp(result.returnRequest.estimatedFare.perPassenger), total: egp(result.returnRequest.estimatedFare.total) })} strong /> : null}
+              <Muted style={{ marginTop: 6 }}>{t('The way back is a separate ride, paid separately. It can be shared with a different passenger.')}</Muted>
             </Card>
             <SectionTitle>{t('Passengers coming back at the same time')}</SectionTitle>
             {result.returnMatches?.length

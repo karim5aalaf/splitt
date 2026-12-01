@@ -214,6 +214,8 @@ export interface Ride {
   /** Who cancelled, seen from the viewer: 'me', 'driver' or the other 'passenger'. */
   cancelledBy: 'me' | 'driver' | 'passenger' | null;
   cancelledAt: string | null;
+  /** This passenger's way back of a round trip (picked up where they are). */
+  wayBack?: boolean;
   /** Until this time a cancelled partner's request reopens for someone else to join. */
   rematchUntil: string;
   passengerCount: number;

@@ -319,9 +319,11 @@ export function rideView(s, viewer) {
     // The driver is 15+ minutes late to the first pickup: the passenger may cancel free.
     view.driverLateCancel = s.status === 'driver_assigned' && !!s.driver_id
       && now() >= addMinutes(departureAt, config.lateness.driverCancelMinutes);
+    // The way back of a round trip starts where the passenger is, so its pickup cannot be moved.
+    view.wayBack = !!one('SELECT return_of FROM ride_requests WHERE id = ?', s.passenger_a_id === viewer.id ? s.request_a_id : s.request_b_id)?.return_of;
     // Switching home ↔ meeting point: until 1 hour before pickup, while no trip has started.
     view.pickupChange = {
-      allowed: ['awaiting_driver', 'driver_assigned'].includes(s.status) && now() < switchUntil,
+      allowed: ['awaiting_driver', 'driver_assigned'].includes(s.status) && now() < switchUntil && !view.wayBack,
       until: switchUntil.toISOString(),
       partnerAtHome: partnerRow?.pickup_mode === 'home',
     };

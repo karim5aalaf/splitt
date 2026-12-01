@@ -165,6 +165,10 @@ export async function changeRidePickup(user, rideId, raw) {
   if (!ride0) throw notFound('Ride');
   if (![ride0.passenger_a_id, ride0.passenger_b_id].includes(user.id)) throw forbidden('NOT_YOUR_RIDE', 'This is not your ride.');
   assertCanSwitch(ride0);
+  const myReqId = ride0.passenger_a_id === user.id ? ride0.request_a_id : ride0.request_b_id;
+  if (one('SELECT return_of FROM ride_requests WHERE id = ?', myReqId)?.return_of) {
+    throw conflict('PICKUP_FIXED', 'On the way back you are picked up where you are, so the pickup cannot be changed.');
+  }
   const cp = one('SELECT * FROM checkpoints WHERE id = ?', ride0.checkpoint_id);
   const seats0 = all('SELECT * FROM ride_seats WHERE ride_id = ?', rideId);
   const idxOf = (pid) => (pid === ride0.passenger_a_id ? 0 : 1);

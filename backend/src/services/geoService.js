@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { all, one, run } from '../db/index.js';
-import { linkKey, selectCheckpoint } from '../domain/checkpointSelector.js';
+import { areasCompatible, linkKey, passengerPoint, selectCheckpoint } from '../domain/checkpointSelector.js';
 import { DEFAULT_TARIFF, estimateTotalFare, validateTariff } from '../domain/fare.js';
 import { planDropoffs } from '../domain/dropoffs.js';
 import { GEO_REASON_MESSAGES } from '../domain/matching.js';
@@ -10,7 +10,8 @@ import { AppError, badRequest, notFound } from '../lib/errors.js';
 export function loadGeo() {
   const areas = all('SELECT * FROM areas WHERE is_active = 1');
   const links = all('SELECT area_id, linked_area_id FROM area_links');
-  const checkpoints = all('SELECT * FROM checkpoints WHERE is_active = 1');
+  // Pickup points made for the way back (at a destination) are never offered as everyday meeting points.
+  const checkpoints = all("SELECT * FROM checkpoints WHERE is_active = 1 AND source <> 'return_start'");
   return {
     areasById: new Map(areas.map((a) => [a.id, a])),
     linkSet: new Set(links.map((l) => linkKey(l.area_id, l.linked_area_id))),
@@ -61,7 +62,7 @@ export function setTariff(t) {
  * @returns {{checkpoint, distancesKm, roadKm, totalFare, estDurationMin}}
  */
 export function planRide(passengers, destination, { throwOnFail = true, geo = loadGeo(), tariff = getTariff() } = {}) {
-  const result = selectCheckpoint({
+  const result = fixedStart(passengers, geo) ?? selectCheckpoint({
     passengers,
     areasById: geo.areasById,
     linkSet: geo.linkSet,
@@ -81,6 +82,23 @@ export function planRide(passengers, destination, { throwOnFail = true, geo = lo
     totalFare: estimateTotalFare(roadKm, tariff),
     estDurationMin: Math.max(10, Math.round((roadKm / config.averageSpeedKmh) * 60)),
   };
+}
+
+/**
+ * The way back starts where the passengers are: the place they went to (passenger.fixed). When both
+ * are coming back from places within reach, the pickup is the one nearest to both; otherwise null
+ * and the usual meeting-point search runs.
+ */
+function fixedStart(passengers, geo) {
+  const fixed = [...new Map(passengers.map((p) => p.fixed).filter(Boolean).map((c) => [c.id, c])).values()];
+  if (fixed.length === 0) return null;
+  if (passengers.length === 2 && !areasCompatible(passengers[0].areaId, passengers[1].areaId, geo.linkSet)) return null;
+  const points = passengers.map((p) => passengerPoint(p, geo.areasById));
+  const sum = (xs) => xs.reduce((s, x) => s + x, 0);
+  const best = fixed.map((c) => ({ c, distances: points.map((pt) => haversineKm(pt, c)) }))
+    .filter((o) => Math.max(...o.distances) <= config.maxCheckpointDistanceKm)
+    .sort((x, y) => sum(x.distances) - sum(y.distances) || x.c.id - y.c.id)[0];
+  return best ? { checkpoint: best.c, distancesKm: best.distances.map(round2) } : null;
 }
 
 /** Two destinations closer than sameDestinationMeters are one place (one drop-off, no extra). */

@@ -57,7 +57,8 @@ async function planCheckpointPrecise(passengers, destination) {
   const fail = () => { throw badRequest(offline.reason, GEO_REASON_MESSAGES[offline.reason]); };
   const fallbackOr = () => (offline.checkpoint ? { ...offline, source: 'offline' } : fail());
   const fallback = offline.checkpoint ? offline : null;
-  if (!mapsEnabled()) return fallbackOr();
+  // The way back starts where the passengers are; no need to search the map.
+  if (!mapsEnabled() || passengers.some((p) => p.fixed)) return fallbackOr();
 
   try {
     const [a, b] = passengers.map((p) => passengerPoint(p, geo.areasById));

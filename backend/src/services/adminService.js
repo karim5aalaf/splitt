@@ -160,7 +160,7 @@ export function getCheckpointPhoto(id) {
 }
 
 export function listCheckpoints() {
-  return all('SELECT c.*, a.name AS area_name FROM checkpoints c JOIN areas a ON a.id = c.area_id ORDER BY a.name, c.name').map(cpView);
+  return all("SELECT c.*, a.name AS area_name FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.source <> 'return_start' ORDER BY a.name, c.name").map(cpView);
 }
 
 export function createCheckpoint(raw) {

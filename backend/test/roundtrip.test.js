@@ -25,6 +25,18 @@ describe('round trip', () => {
     const m = await book(t.mariam, { returnArrivalTime: '16:00' });
     assert.ok(m.body.returnMatches.some((x) => x.id === back.id), 'others coming back at the same time are suggested');
     assert.ok(m.body.suggestedMatches.some((x) => x.id === r.body.request.id));
+    // The way back starts where they are: at the university, not at the meeting point they are going to.
+    assert.equal(back.proposedCheckpoint.name, 'MSA University');
+    const pair = m.body.returnMatches.find((x) => x.id === back.id);
+    assert.equal(pair.pairPreview.checkpoint.name, 'MSA University');
+    const j = await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: back.id });
+    const ride = (await as(api, t.ahmed).post(`/passenger/join-requests/${j.body.id}/accept`)).body;
+    assert.equal(ride.checkpoint.name, 'MSA University');
+    assert.equal(ride.wayBack, true);
+    assert.equal(ride.pickupChange.allowed, false, 'the way back cannot switch to a home pickup');
+    // Pickup points made for the way back are never offered as everyday meeting points.
+    const out = (await book(t.omar, { travelDate: TOMORROW, arrivalTime: '11:00' })).body.request;
+    assert.notEqual(out.proposedCheckpoint.name, 'MSA University');
   });
 
   it('the way back must be at least 1 hour after the way there', async () => {
@@ -47,7 +59,9 @@ describe('weekly partner', () => {
   async function shareOnce() {
     const a = (await book(t.ahmed)).body.request;
     const j = await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id });
-    return (await as(api, t.ahmed).post(`/passenger/join-requests/${j.body.id}/accept`)).body;
+    const ride = (await as(api, t.ahmed).post(`/passenger/join-requests/${j.body.id}/accept`)).body;
+    sql.run("UPDATE shared_rides SET status = 'completed', completed_at = ? WHERE id = ?", new Date().toISOString(), ride.id); // they rode together
+    return ride;
   }
 
   it('after one shared ride, partners are matched automatically every week', async () => {
@@ -82,6 +96,13 @@ describe('weekly partner', () => {
     await runScheduledJobs();
     assert.equal(sql.one("SELECT COUNT(*) AS n FROM shared_rides WHERE travel_date = '2026-03-20'").n, 0);
     assert.equal(sql.one("SELECT COUNT(*) AS n FROM ride_requests WHERE travel_date = '2026-03-20' AND status = 'open'").n, 2);
+  });
+
+  it('no invitation before the trip together is completed', async () => {
+    const a = (await book(t.ahmed)).body.request;
+    const j = await as(api, t.mariam).post('/passenger/join-requests').send({ targetRequestId: a.id });
+    const ride = (await as(api, t.ahmed).post(`/passenger/join-requests/${j.body.id}/accept`)).body;
+    assert.equal((await as(api, t.mariam).post(`/passenger/rides/${ride.id}/weekly-partner`).send({ weekdays: [5] })).body.error.code, 'RIDE_NOT_SHARED');
   });
 
   it('only one invitation at a time; only someone you rode with', async () => {
