@@ -207,7 +207,7 @@ export default function Register() {
             onChangeText={(v) => { set('phone', v.trim()); if (sms.sent) { sms.reset(); setCode(''); } }} />
           {needsSms ? (
             phoneConfirmed ? (
-              <View style={{ marginTop: -6, marginBottom: 12 }}><Badge tone="good" label={t('✓ Phone number confirmed')} /></View>
+              <View style={{ marginTop: -6, marginBottom: 12 }}><Badge tone="good" label={t('Phone number confirmed')} /></View>
             ) : (
               <Card>
                 <Muted style={{ marginBottom: 8 }}>{t('We send a code by SMS to confirm this number is yours.')}</Muted>

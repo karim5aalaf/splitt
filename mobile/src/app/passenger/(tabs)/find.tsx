@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { FeedCard } from '../../../components/FeedCard';
-import { VerificationBanner } from '../../../components/shared-screens';
+import { PendingApproval } from '../../../components/shared-screens';
 import { Banner, Button, Chips, Empty, ErrorState, Loading, Muted, Screen, Toggle } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { num, prettyDate } from '../../../lib/format';
@@ -29,7 +29,7 @@ export default function FindRides() {
     [requestId, destinationId, areaId, womenOnly, enabled],
   );
   if (!user || !meta) return <Screen><Loading /></Screen>;
-  if (!enabled) return <Screen><VerificationBanner user={user} /></Screen>;
+  if (!enabled) return <Screen><PendingApproval user={user} /></Screen>;
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>

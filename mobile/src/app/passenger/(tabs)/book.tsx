@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../../../components/Icon';
 import { FeedCard } from '../../../components/FeedCard';
 import { MiniMap } from '../../../components/MiniMap';
 import { PlaceSearch, type PickedDestination, type PickedPickup } from '../../../components/PlaceSearch';
-import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
+import { DebtBanner, PendingApproval } from '../../../components/shared-screens';
 import { Badge, Banner, Button, Card, Chips, colors, Field, Gap, H1, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, Toggle } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
 import { egp, num, prettyDate, prettyTime, WEEKDAYS } from '../../../lib/format';
@@ -54,7 +54,7 @@ export default function Book() {
 
   if (!user) return null;
   if (!meta) return <Screen><Loading /></Screen>;
-  if (user.verificationStatus !== 'approved') return <Screen><VerificationBanner user={user} /></Screen>;
+  if (user.verificationStatus !== 'approved') return <Screen><PendingApproval user={user} /></Screen>;
   if (user.walletBalance < 0) return <Screen><DebtBanner user={user} /></Screen>;
 
   // Until the passenger says otherwise, they travel from their home area.

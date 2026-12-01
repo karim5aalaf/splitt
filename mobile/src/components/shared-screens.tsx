@@ -143,12 +143,64 @@ export function VerificationBanner({ user, onProfile = false }: { user: Profile;
   if (user.verificationStatus === 'rejected') {
     return <Banner tone="bad" title={t('Verification not approved')} action={goUpload}>{user.verificationNote ?? t('Please re-upload your documents from your profile.')}</Banner>;
   }
+  const docs = user.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep());
   return (
     <Banner tone="warn" title={t('Account under review')} action={user.missingDocuments.length ? goUpload : undefined}>
       {user.missingDocuments.length
-        ? t('Upload {docs} from your profile so we can verify you.', { docs: user.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep()) })
+        ? (onProfile ? t('Add {docs} below so we can verify you.', { docs }) : t('Upload {docs} from your profile so we can verify you.', { docs }))
         : user.role === 'driver' ? t('We are reviewing your documents. You will see ride requests once approved.') : t('We are reviewing your ID. You can book rides once approved.')}
     </Banner>
+  );
+}
+
+/**
+ * What a new account sees until an admin approves it: where they are in the process and what comes next,
+ * instead of an empty screen. A rejected account sees the reason and how to fix it.
+ */
+export function PendingApproval({ user }: { user: Profile }) {
+  if (user.verificationStatus === 'approved') return null;
+  if (user.verificationStatus === 'rejected') return <VerificationBanner user={user} />;
+  const driver = user.role === 'driver';
+  const docsDone = user.missingDocuments.length === 0;
+  const steps: { title: string; body: string; state: 'done' | 'now' | 'next'; action?: React.ReactNode }[] = [
+    { title: t('Account created'), body: t('Your phone number is confirmed.'), state: 'done' },
+    {
+      title: driver ? t('Documents uploaded') : t('ID photos uploaded'),
+      body: docsDone
+        ? t('Thank you. Your documents are with our team.')
+        : t('Still needed: {docs}.', { docs: user.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep()) }),
+      state: docsDone ? 'done' : 'now',
+      action: docsDone ? undefined : <Button small title={t('Upload now')} onPress={() => router.push(`/${user.role}/profile` as never)} />,
+    },
+    {
+      title: t('Admin review'),
+      body: t('We check that your details match your documents, and notify you as soon as you are approved.'),
+      state: docsDone ? 'now' : 'next',
+    },
+    {
+      title: driver ? t('Start driving') : t('Book your first ride'),
+      body: driver ? t('Ride requests near you appear here.') : t('Choose where and when to arrive; we find someone going your way.'),
+      state: 'next',
+    },
+  ];
+  return (
+    <Card>
+      <Text style={{ fontSize: 12, fontWeight: '800', color: colors.warn, marginBottom: 4 }}>{t('Account under review').toUpperCase()}</Text>
+      <H1>{driver ? t('Almost ready to drive') : t('Almost ready to ride')}</H1>
+      <Muted style={{ marginTop: 4, marginBottom: 14 }}>{t('Every Splitt account is checked by a person, so everyone you ride with is who they say they are.')}</Muted>
+      {steps.map((s, i) => (
+        <View key={s.title} style={{ flexDirection: 'row', gap: 12, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line, opacity: s.state === 'next' ? 0.6 : 1 }}>
+          <IconBubble size={34} name={s.state === 'done' ? 'check' : s.state === 'now' ? 'clock' : 'sparkle'}
+            tint={s.state === 'done' ? colors.good : s.state === 'now' ? colors.warn : colors.faint}
+            bg={s.state === 'done' ? colors.goodSoft : s.state === 'now' ? colors.warnSoft : colors.line} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{s.title}</Text>
+            <Muted style={{ marginTop: 2 }}>{s.body}</Muted>
+            {s.action ? <View style={{ marginTop: 8, alignSelf: 'flex-start' }}>{s.action}</View> : null}
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 

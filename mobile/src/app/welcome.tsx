@@ -11,9 +11,9 @@ import { useSession } from '../lib/session';
 
 const STEPS: { icon: IconName; text: string }[] = [
   { icon: 'calendar', text: 'Book 12 hours to 7 days ahead' },
-  { icon: 'users', text: 'Match with a passenger going to the same place' },
+  { icon: 'users', text: 'Match with a passenger going your way' },
   { icon: 'pin', text: 'Meet at a point near you, or get picked up at home' },
-  { icon: 'cash', text: 'Each of you pays exactly half' },
+  { icon: 'cash', text: 'Split the shared fare 50/50' },
 ];
 
 export default function Welcome() {
@@ -28,7 +28,7 @@ export default function Welcome() {
         <Text style={st.ar}>سبليت</Text>
         <Text style={st.tag}>{t('Share the ride. Pay half.')}</Text>
         <Muted style={{ textAlign: 'center', marginTop: 8, maxWidth: 360 }}>
-          {t('Two passengers, one destination, one fixed meeting point. Book ahead and split the fare 50/50.')}
+          {t('Two passengers going the same way, one driver. Book ahead and split the fare 50/50.')}
         </Muted>
       </FadeIn>
       <Card style={{ paddingVertical: 8 }}>

@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../../../components/Icon';
 import { PressableScale } from '../../../components/motion';
-import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
+import { DebtBanner, PendingApproval } from '../../../components/shared-screens';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, tracking } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { egp, num, prettyDate, prettyTime, REQUEST_STATUS, RIDE_STATUS, WEEKDAYS } from '../../../lib/format';
@@ -103,7 +103,7 @@ export default function MyTrips() {
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
-      <VerificationBanner user={user} />
+      <PendingApproval user={user} />
       <DebtBanner user={user} />
       {user.verificationStatus === 'approved' && tomorrow && user.walletBalance >= 0 ? (
         <View style={st.hero}>
@@ -119,7 +119,7 @@ export default function MyTrips() {
       ) : null}
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
-      {data && reqs.length === 0 && data.recurring.length === 0
+      {data && user.verificationStatus === 'approved' && reqs.length === 0 && data.recurring.length === 0
         ? <Empty icon="car" title={t('No trips yet')} body={t("Book a trip and we'll show you passengers going the same way.")} /> : null}
       {active.length > 0 ? <SectionTitle>{t('Upcoming')}</SectionTitle> : null}
       {active.map((r) => <RequestCard key={r.id} r={r} onChanged={reload} />)}

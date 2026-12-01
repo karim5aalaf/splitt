@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { rideDestinationLabel } from '../../../components/dropoff';
 import React from 'react';
 import { Text, View } from 'react-native';
-import { VerificationBanner } from '../../../components/shared-screens';
+import { PendingApproval } from '../../../components/shared-screens';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { cairoTime, egp, genderLabel, num, prettyDate, prettyTime, seatLabel } from '../../../lib/format';
@@ -17,7 +17,7 @@ export default function DriverRequests() {
   const { data, error, loading, reload } = useLoader(
     () => (approved ? api.get<Ride[]>('/driver/available') : Promise.resolve([] as Ride[])), [approved]);
   if (!user) return null;
-  if (!approved) return <Screen><VerificationBanner user={user} /></Screen>;
+  if (!approved) return <Screen><PendingApproval user={user} /></Screen>;
 
   const accept = async (r: Ride) => {
     const ok = await confirm(t('Accept this ride?'),
