@@ -39,5 +39,11 @@ export function DropoffNote({ info, fare }: { info: DropoffInfo | null | undefin
 export const rideDestinationLabel = (r: { destination: { name: string }; dropoffs?: { destination: { name: string } }[] }) =>
   r.dropoffs && r.dropoffs.length > 1 ? r.dropoffs.map((d) => d.destination.name).join(' → ') : r.destination.name;
 
+/** Where the driver goes first: the first pickup's meeting point, or a passenger's home. */
+export const firstStopLabel = (r: { checkpoint: { name: string }; pickups?: { kind: string; name: string | null }[] }) => {
+  const first = r.pickups?.[0];
+  return first?.kind === 'home' ? t("a passenger's home") : first?.name ?? r.checkpoint.name;
+};
+
 /** What a passenger pays to travel alone: the whole shared fare plus their own extras. */
 export const soloFareOf = (fare: Fare) => (fare.sharedTotal ?? fare.total) + (fare.myExtra ?? 0);

@@ -37,7 +37,9 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
         {r.returnOf ? <Badge label={t('Way back')} tone="info" /> : null}
         {r.pickupMode === 'home' ? <Badge label={t('Home pickup')} tone="info" /> : null}
       </Row>
-      {r.status === 'open' && r.proposedCheckpoint ? (
+      {r.status === 'open' && r.pickupMode === 'home' ? (
+        r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} + home pickup charge', { share: egp(r.estimatedFare.perPassenger) })} /> : null
+      ) : r.status === 'open' && r.proposedCheckpoint ? (
         <>
           <InfoRow label={t('Proposed meeting point')} value={r.proposedCheckpoint.name} />
           {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} of {total}', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} /> : null}

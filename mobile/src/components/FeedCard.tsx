@@ -55,6 +55,8 @@ export function FeedCard({ item, myRequestId, onSent }: { item: FeedItem; myRequ
       <InfoRow label={p.fare.myExtra ? t('Your share') : t('Your share (50%)')} value={egp(myShareOf(p.fare))} strong />
       <DropoffNote info={p.dropoff} fare={p.fare} />
       <PairPickupNote pickup={p.pickup} />
+      {(p.fare.extras ?? 0) - (p.fare.myExtra ?? 0) > 0
+        ? <InfoRow label={t("Your partner's extra (they pay it)")} value={`+ ${egp((p.fare.extras ?? 0) - (p.fare.myExtra ?? 0))}`} /> : null}
       <InfoRow label={t('Total ride fare')} value={egp(p.fare.total)} />
       {st ? (
         <Badge label={t(st.label)} tone={st.tone} />

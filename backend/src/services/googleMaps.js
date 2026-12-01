@@ -133,6 +133,8 @@ const GENERIC = new Set(['مسجد', 'جامع', 'زاوية', 'حديقة', 'م
   'mosque', 'masjid', 'park', 'garden', 'mall', 'station', 'bus stop', 'gas station', 'fuel', 'pharmacy', 'bank', 'school', 'hospital', 'supermarket']);
 const isSpecificName = (n) => typeof n === 'string' && n.trim().length >= 4 && !GENERIC.has(n.trim().toLowerCase());
 /** Search results that are never a place you travel to. */
+// The free map spells some governorates the Arabic way; show the names people use in English.
+const GOVERNORATES_EN = { 'Aj Jiza': 'Giza', 'Al Jizah': 'Giza', 'Al Qahirah': 'Cairo', 'Al Qalyubiyah': 'Qalyubia', 'Al Iskandariyah': 'Alexandria' };
 const NOT_A_DESTINATION = new Set(['delivery_area', 'parking', 'parking_space', 'parking_entrance', 'bench', 'waste_basket', 'atm', 'vending_machine']);
 
 const osm = {
@@ -143,9 +145,10 @@ const osm = {
       && (!f.properties.countrycode || f.properties.countrycode === 'EG')).map((f) => { // the box around Egypt also covers neighbours
       const p = f.properties;
       const [lng, lat] = f.geometry.coordinates;
-      const subtitle = [p.street, p.district, p.city ?? p.county, p.state].filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i).join(', ');
+      const subtitle = [p.street, p.district, p.city ?? p.county, p.state].filter(Boolean).map((x) => (lang === 'ar' ? x : GOVERNORATES_EN[x] ?? x))
+        .filter((x, i, arr) => arr.indexOf(x) === i).join(', ');
       return { placeId: `osm_${b64({ n: p.name, a: subtitle, la: lat, lo: lng, i: `${p.osm_type}${p.osm_id}` })}`, title: p.name, subtitle };
-    });
+    }).filter((r, i, arr) => arr.findIndex((x) => x.title === r.title && x.subtitle === r.subtitle) === i); // the same street can be split into several map pieces
   },
   async details(placeId) {
     const d = unb64(placeId.slice(4));

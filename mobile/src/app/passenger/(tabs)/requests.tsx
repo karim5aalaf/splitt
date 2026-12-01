@@ -20,8 +20,9 @@ export default function Requests() {
 
   const accept = async (j: JoinRequest) => {
     const ok = await confirm(t('Share your ride?'),
-      t('{name} ({gender}) will share your ride.\n\nMeet at: {cp}\nYour share: {share}\n\nWe will then look for a driver.', {
-        name: j.otherPassenger.displayName, gender: genderLabel(j.otherPassenger.gender), cp: j.proposedCheckpoint.name,
+      t('{name} ({gender}) will share your ride.\n\nYour pickup: {cp}\nYour share: {share}\n\nWe will then look for a driver.', {
+        name: j.otherPassenger.displayName, gender: genderLabel(j.otherPassenger.gender),
+        cp: j.pickup?.mode === 'home' ? t('At your home') : j.proposedCheckpoint.name,
         share: shareText(j.fare) }), t('Accept'));
     if (!ok) return;
     const ride = await api.post<Ride>(`/passenger/join-requests/${j.id}/accept`);
@@ -43,7 +44,7 @@ export default function Requests() {
         <Muted>{reputationText(j.otherPassenger.reputation)}</Muted>
         <InfoRow label={t('Destination')} value={j.destination.name} />
         <InfoRow label={t('When')} value={`${prettyDate(j.travelDate)} · ${t('Arrive by {time}', { time: prettyTime(j.arrivalTime) })}`} />
-        <InfoRow label={t('Meeting point')} value={j.proposedCheckpoint.name} />
+        {j.pickup?.mode !== 'home' ? <InfoRow label={t('Meeting point')} value={j.proposedCheckpoint.name} /> : null}
         <InfoRow label={t('You pay')} value={egp(myShareOf(j.fare))} strong />
         <DropoffNote info={j.dropoff} fare={j.fare} />
         <PairPickupNote pickup={j.pickup} />

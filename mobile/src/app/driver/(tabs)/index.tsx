@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { rideDestinationLabel } from '../../../components/dropoff';
+import { firstStopLabel, rideDestinationLabel } from '../../../components/dropoff';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { PendingApproval } from '../../../components/shared-screens';
@@ -22,7 +22,7 @@ export default function DriverRequests() {
   const accept = async (r: Ride) => {
     const ok = await confirm(t('Accept this ride?'),
       t('2 passengers to {dest}\nBe at {cp} by {time} on {date}.\nYou earn {net} (fare {total} − {fee} fee).', {
-        dest: rideDestinationLabel(r), cp: r.checkpoint.name, time: cairoTime(r.checkpointArrivalAt), date: prettyDate(r.travelDate),
+        dest: rideDestinationLabel(r), cp: firstStopLabel(r), time: cairoTime(r.checkpointArrivalAt), date: prettyDate(r.travelDate),
         net: egp(r.fare.driverNet), total: egp(r.fare.total), fee: egp(r.fare.platformFee) }), t('Accept ride'));
     if (!ok) return;
     await api.post(`/driver/rides/${r.id}/accept`);
@@ -51,7 +51,7 @@ export default function DriverRequests() {
             </Row>
             <Muted>{prettyDate(r.travelDate)}</Muted>
           </Row>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {rideDestinationLabel(r)}</Text>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 8 }}>{firstStopLabel(r)} {arrow()} {rideDestinationLabel(r)}</Text>
           <InfoRow label={t('Pickup')} value={prettyTime(r.pickupTime)} strong />
           <InfoRow label={t('Passengers arrive by')} value={prettyTime(r.arrivalTime)} />
           {r.driverBonus ? <InfoRow label={t('Splitt bonus')} value={'+' + egp(r.driverBonus)} strong /> : null}

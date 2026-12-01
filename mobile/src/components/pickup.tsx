@@ -111,7 +111,7 @@ export function MyPickupCard({ ride, onChanged }: { ride: Ride; onChanged: () =>
                 <Muted>{t('Wait at another meeting point near you (free). Only places that keep the trip short are allowed.')}</Muted>
                 {spots.map((s) => (
                   <Button key={s.id} small variant={s.current ? 'primary' : 'ghost'} disabled={busy || !s.allowed || s.current}
-                    title={`${s.name} · ${num(s.distanceKm)} km${s.allowed ? '' : ` · ${t('too far from the way')}`}`}
+                    title={s.current ? `${s.name} · ${t('current')}` : `${s.name} · ${num(s.distanceKm)} km${s.allowed ? '' : ` · ${t('too far from the way')}`}`}
                     onPress={() => send(s.id === cp.id ? { mode: 'checkpoint' } : { mode: 'spot', checkpointId: s.id })} />
                 ))}
               </View>

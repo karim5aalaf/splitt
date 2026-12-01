@@ -1050,4 +1050,12 @@ export const AR: Record<string, string> = {
   "Shared fare, split 50/50": "الأجرة المشتركة، مناصفة",
   "Your partner's extra (they pay it)": "الإضافي الخاص بشريكك (يدفعه هو)",
   "Confirmed passenger pairs in your service areas. Every ride has exactly 2 passengers, going to the same place or to two places up to 3 km apart.": "أزواج ركاب مؤكدة في مناطق خدمتك. كل رحلة فيها راكبان بالضبط، إلى نفس المكان أو إلى مكانين لا يبعدان أكثر من 3 كم.",
+  "{share} + home pickup charge": "{share} + رسوم الركوب من المنزل",
+  "The exact pickup time and home pickup charge are set when you match, and you will see them before you agree.": "يُحدد موعد الركوب ورسوم الركوب من المنزل بدقة عند التوفيق، وستراها قبل أن توافق.",
+  "Directions for the driver": "إرشادات للسائق",
+  "50% of the shared fare + your home pickup charge": "50% من الأجرة المشتركة + رسوم الركوب من منزلك",
+  "Your driver comes to your door. Only your driver sees your address, never the other passenger.": "يأتي السائق إلى باب منزلك. السائق وحده يرى عنوانك، ولا يراه الراكب الآخر أبدًا.",
+  "{name} ({gender}) will share your ride.\n\nYour pickup: {cp}\nYour share: {share}\n\nWe will then look for a driver.": "سيشاركك {name} ({gender}) رحلتك.\n\nمكان ركوبك: {cp}\nنصيبك: {share}\n\nبعدها سنبحث عن سائق.",
+  "a passenger's home": "منزل أحد الركاب",
+  "current": "الحالية",
 };

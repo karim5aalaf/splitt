@@ -3,11 +3,12 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { openInMaps } from '../../../components/MiniMap';
 import { DriverLateWarning, useNoShowAllowed, WaitingTimer } from '../../../components/lateness';
+import { firstStopLabel, rideDestinationLabel } from '../../../components/dropoff';
 import { PickupStopsCard } from '../../../components/pickup';
 import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
-import { cairoTime, egp, num, seatLabel } from '../../../lib/format';
+import { cairoTime, egp, num, prettyDate, seatLabel } from '../../../lib/format';
 import { t } from '../../../lib/i18n';
 import { useLoader, useSession } from '../../../lib/session';
 import type { Ride } from '../../../lib/types';
@@ -183,7 +184,14 @@ export default function DriverRide() {
         ? <Banner tone="info" title={t('Trip cancelled — no-show')}>{t('No fixed fee is charged for cancelled trips.')}</Banner> : null}
 
       {ride.status === 'awaiting_driver' ? (
-        <Button title={t('Accept this ride')} onPress={async () => { await api.post(`/driver/rides/${ride.id}/accept`); await reload(); }} />
+        <Button title={t('Accept this ride')} onPress={async () => {
+          const ok = await confirm(t('Accept this ride?'),
+            t('2 passengers to {dest}\nBe at {cp} by {time} on {date}.\nYou earn {net} (fare {total} − {fee} fee).', {
+              dest: rideDestinationLabel(ride), cp: firstStopLabel(ride), time: cairoTime(ride.checkpointArrivalAt), date: prettyDate(ride.travelDate),
+              net: egp(ride.fare.driverNet), total: egp(ride.fare.total), fee: egp(ride.fare.platformFee) }), t('Accept ride'));
+          if (!ok) return;
+          await api.post(`/driver/rides/${ride.id}/accept`); await reload();
+        }} />
       ) : null}
       <Gap />
       <RatePeople ride={ride} meId={user.id} onDone={reload} />

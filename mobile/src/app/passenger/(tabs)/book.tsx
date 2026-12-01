@@ -115,7 +115,11 @@ export default function Book() {
     setError(null);
     setBusy(true);
     const exact = homeSpot ? { lat: homeSpot.lat, lng: homeSpot.lng } : start.lat != null ? { lat: start.lat, lng: start.lng } : {};
-    const pickup = pickupMode === 'home' ? { pickupMode: 'home', homeAddress: homeNote.trim() || homeSpot?.label } : {};
+    // The driver gets the place and the directions together, e.g. "Al Markazy Axis · Building 12, gate 2".
+    const place = saved && useSavedHome ? saved.address : homeSpot?.label;
+    const note = homeNote.trim();
+    const homeAddress = (place && note && !place.includes(note) ? `${place} · ${note}` : place || note || '').slice(0, 200) || undefined;
+    const pickup = pickupMode === 'home' ? { pickupMode: 'home', homeAddress } : {};
     try {
       if (repeat) {
         const recurring = await api.post<Recurring>('/passenger/recurring', {
@@ -164,10 +168,20 @@ export default function Book() {
               <InfoRow label={t('Arrive by')} value={prettyTime(r.arrivalTime)} />
               {r.pickupTime ? <InfoRow label={t('Estimated pickup')} value={prettyTime(r.pickupTime)} strong /> : null}
               <InfoRow label={t('Destination')} value={r.destination.name} />
-              <InfoRow label={t('Proposed meeting point')} value={cp?.name ?? '—'} />
-              {cp?.lat != null && cp.lng != null ? <MiniMap lat={cp.lat} lng={cp.lng} label={cp.name} height={150} /> : null}
-              {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} (total {total})', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} strong /> : null}
-              <Muted style={{ marginTop: 6 }}>{t('The final meeting point and fare are set when you match, and you will see them before you agree.')}</Muted>
+              {r.pickupMode === 'home' ? (
+                <>
+                  <InfoRow label={t('Pickup')} value={t('At your home')} />
+                  {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} + home pickup charge', { share: egp(r.estimatedFare.perPassenger) })} strong /> : null}
+                  <Muted style={{ marginTop: 6 }}>{t('The exact pickup time and home pickup charge are set when you match, and you will see them before you agree.')}</Muted>
+                </>
+              ) : (
+                <>
+                  <InfoRow label={t('Proposed meeting point')} value={cp?.name ?? '—'} />
+                  {cp?.lat != null && cp.lng != null ? <MiniMap lat={cp.lat} lng={cp.lng} label={cp.name} height={150} /> : null}
+                  {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} (total {total})', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} strong /> : null}
+                  <Muted style={{ marginTop: 6 }}>{t('The final meeting point and fare are set when you match, and you will see them before you agree.')}</Muted>
+                </>
+              )}
             </Card>
             <SectionTitle>{t('Passengers you can join right now')}</SectionTitle>
             {result.suggestedMatches.length === 0
@@ -214,15 +228,18 @@ export default function Book() {
           <InfoRow label={t('Flexibility')} value={flex ? t('±{n} min', { n: num(flex) }) : t('Exact time')} />
           {womenOnly ? <InfoRow label={t('Ride type')} value={t('Women only')} /> : null}
           <InfoRow label={t('Pickup')} value={pickupMode === 'home'
-            ? t('At your home: {place}', { place: homeNote.trim() || homeSpot?.label || '' })
+            ? t('At your home: {place}', { place: homeSpot?.label || homeNote.trim() })
             : t('A fixed public meeting point near you, on the way')} />
+          {pickupMode === 'home' && homeNote.trim() ? <InfoRow label={t('Directions for the driver')} value={homeNote.trim()} /> : null}
           {pickupMode === 'home' ? <InfoRow label={t('Home pickup')} value={t('From {min}, exact amount when you match', { min: egp(meta.homePickup?.minimum ?? 5) })} /> : null}
           <InfoRow label={t('Pickup time')} value={t('Worked out for you, with a safety margin for traffic')} />
-          <InfoRow label={t('You pay')} value={t('50% of the total fare')} strong />
+          <InfoRow label={t('You pay')} value={pickupMode === 'home' ? t('50% of the shared fare + your home pickup charge') : t('50% of the total fare')} strong />
           <InfoRow label={t('Payment')} value={user.paymentMethod === 'wallet' ? t('Splitt wallet') : t('Cash to the driver')} />
           <InfoRow label={t('Service fee')} value={t('None')} />
         </Card>
-        <Muted>{t('We choose the meeting point with live maps: a well-known place (mall, station, square) that you can both reach quickly and that is on the way to {dest}.', { dest: dest!.name })}</Muted>
+        <Muted>{pickupMode === 'home'
+          ? t('Your driver comes to your door. Only your driver sees your address, never the other passenger.')
+          : t('We choose the meeting point with live maps: a well-known place (mall, station, square) that you can both reach quickly and that is on the way to {dest}.', { dest: dest!.name })}</Muted>
         <Muted style={{ marginTop: 6 }}>{t('You can also share with someone going to a place up to 3 km from yours. If you are dropped off second, you pay a little extra for the extra distance; you always see it before you agree.')}</Muted>
         <Gap />
         {error ? <Banner tone="bad" title={t("Couldn't submit")}>{error}</Banner> : null}
