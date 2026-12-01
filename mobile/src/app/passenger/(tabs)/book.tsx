@@ -38,11 +38,17 @@ export default function Book() {
   const [pickupMode, setPickupMode] = useState<'checkpoint' | 'home'>('checkpoint');
   const [useSavedHome, setUseSavedHome] = useState(true);
   const [homeNote, setHomeNote] = useState('');
+  // Round trip: also book the way back (same day), from the destination to the meeting point near home.
+  const [withReturn, setWithReturn] = useState(false);
+  const [backHour, setBackHour] = useState<number | null>(null);
+  const [backMinute, setBackMinute] = useState('00');
   const [repeat, setRepeat] = useState(false);
   const [days, setDays] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ request: OwnRequest | null; suggestedMatches: FeedItem[]; recurring?: Recurring } | null>(null);
+  const [result, setResult] = useState<{
+    request: OwnRequest | null; suggestedMatches: FeedItem[]; recurring?: Recurring; returnRequest?: OwnRequest | null; returnMatches?: FeedItem[];
+  } | null>(null);
 
   useFocusEffect(useCallback(() => { void refreshMeta(); }, [refreshMeta]));
 
@@ -73,7 +79,10 @@ export default function Book() {
     : saved && useSavedHome ? { lat: saved.lat, lng: saved.lng, label: saved.address || t('Your saved home') }
       : start?.lat != null && start.lng != null ? { lat: start.lat, lng: start.lng, label: start.name } : null;
   const homeOk = pickupMode === 'checkpoint' || !!homeSpot;
-  const ready = !!(travelDate && time && dest && start) && (!repeat || days.length > 0) && homeOk;
+  const backTime = withReturn && backHour != null ? `${String(backHour).padStart(2, '0')}:${backMinute}` : null;
+  const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+  const backOk = !withReturn || (!!backTime && !!time && toMin(backTime) >= toMin(time) + 60);
+  const ready = !!(travelDate && time && dest && start) && (!repeat || days.length > 0) && homeOk && backOk;
   const popular = meta.destinations.slice(0, 6);
 
   const locateMe = async () => {
@@ -98,6 +107,7 @@ export default function Book() {
 
   const reset = () => {
     setPhase('form'); setResult(null); setHour(null); setDest(null); setError(null); setRepeat(false); setDays([]);
+    setWithReturn(false); setBackHour(null);
   };
 
   const submit = async () => {
@@ -110,14 +120,16 @@ export default function Book() {
       if (repeat) {
         const recurring = await api.post<Recurring>('/passenger/recurring', {
           destinationId: dest.id, areaId: start.area.id, arrivalTime: time, flexMinutes: flex, womenOnly, weekdays: days,
+          ...(backTime ? { returnArrivalTime: backTime } : {}), ...(pickupMode === 'home' ? { ...pickup, ...exact } : {}),
         });
         const mine = await api.get<OwnRequest[]>('/passenger/requests');
         const posted = mine.find((r) => r.recurringId === recurring.id && r.status === 'open') ?? null;
         const suggestedMatches = posted ? await api.get<FeedItem[]>(`/passenger/requests/${posted.id}/matches`) : [];
         setResult({ request: posted, suggestedMatches, recurring });
       } else {
-        const r = await api.post<{ request: OwnRequest; suggestedMatches: FeedItem[] }>('/passenger/requests', {
+        const r = await api.post<{ request: OwnRequest; suggestedMatches: FeedItem[]; returnRequest: OwnRequest | null; returnMatches: FeedItem[] }>('/passenger/requests', {
           travelDate, arrivalTime: time, destinationId: dest.id, areaId: start.area.id, flexMinutes: flex, womenOnly, ...exact, ...pickup,
+          ...(backTime ? { returnArrivalTime: backTime } : {}),
         });
         void refreshUser(); // remembers the saved home
         setResult(r);
@@ -163,6 +175,21 @@ export default function Book() {
               : result.suggestedMatches.map((m) => <FeedCard key={m.id} item={m} myRequestId={r.id} />)}
           </>
         ) : null}
+        {result.returnRequest ? (
+          <>
+            <Card>
+              <SectionTitle>{t('Your way back')}</SectionTitle>
+              <InfoRow label={t('From')} value={result.request?.destination.name ?? ''} />
+              <InfoRow label={t('To')} value={result.returnRequest.destination.name} />
+              <InfoRow label={t('Back by')} value={prettyTime(result.returnRequest.arrivalTime)} strong />
+              {result.returnRequest.pickupTime ? <InfoRow label={t('Estimated pickup')} value={prettyTime(result.returnRequest.pickupTime)} /> : null}
+            </Card>
+            <SectionTitle>{t('Passengers coming back at the same time')}</SectionTitle>
+            {result.returnMatches?.length
+              ? result.returnMatches.map((m) => <FeedCard key={m.id} item={m} myRequestId={result.returnRequest!.id} />)
+              : <Muted>{t('No matches yet. We will notify you when a compatible passenger books.')}</Muted>}
+          </>
+        ) : null}
         <Gap />
         <Button title={t('Go to my trips')} onPress={() => { reset(); router.push('/passenger'); }} />
         <Gap h={8} />
@@ -183,6 +210,7 @@ export default function Book() {
             ? <InfoRow label={t('Repeats every')} value={days.map((d) => t(WEEKDAYS[d])).join(listSep())} />
             : <InfoRow label={t('Travel date')} value={prettyDate(travelDate)} />}
           <InfoRow label={t('Arrive by')} value={prettyTime(time!)} strong />
+          {backTime ? <InfoRow label={t('Way back')} value={t('Back by {time}, to your meeting point', { time: prettyTime(backTime) })} /> : null}
           <InfoRow label={t('Flexibility')} value={flex ? t('±{n} min', { n: num(flex) }) : t('Exact time')} />
           {womenOnly ? <InfoRow label={t('Ride type')} value={t('Women only')} /> : null}
           <InfoRow label={t('Pickup')} value={pickupMode === 'home'
@@ -326,11 +354,34 @@ export default function Book() {
         options={[{ value: 0, label: t('Exact time') }, { value: 30, label: t('±30 min') }]} />
       {flex ? <Muted style={{ marginTop: -8, marginBottom: 12 }}>{t('You can share rides arriving up to {n} minutes before or after your time.', { n: num(flex) })}</Muted> : null}
 
+      <Toggle label={t('Book the way back too')} hint={t('Same day, from your destination back to the meeting point near you.')} value={withReturn} onChange={setWithReturn} />
+      {withReturn ? (
+        <>
+          <Text style={st.timeLabel}>{t('What time do you want to be back?')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            {HOURS.map((h) => {
+              const off = hour == null || h <= hour;
+              const on = backHour === h;
+              return (
+                <Pressable key={h} onPress={() => setBackHour(h)} disabled={off} accessibilityRole="button"
+                  accessibilityLabel={prettyTime(`${String(h).padStart(2, '0')}:00`)} accessibilityState={{ selected: on, disabled: off }}
+                  style={[st.hour, on && st.hourOn, off && { opacity: 0.3 }]}>
+                  <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '700' }}>{num(h).padStart(2, num(0))}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Chips value={backMinute} onChange={setBackMinute} options={MINUTES.map((m) => ({ value: m, label: `:${num(Number(m)).padStart(2, num(0))}` }))} />
+          {backTime ? <Badge tone="info" label={t('Back by {time}', { time: prettyTime(backTime) })} /> : <Muted>{hour == null ? t('Choose your arrival time first.') : t('At least 1 hour after you arrive.')}</Muted>}
+          <Gap h={10} />
+        </>
+      ) : null}
+
       {user.gender === 'female' ? (
         <Toggle label={t('Women only')} hint={t('Only match me with another female passenger.')} value={womenOnly} onChange={setWomenOnly} />
       ) : null}
 
-      {!ready ? <Muted style={{ marginBottom: 8 }}>{!dest ? t('Choose where you are going.') : !start ? t('Choose where you are coming from.') : !time ? t('Choose an arrival time.') : t('Choose at least one day.')}</Muted> : null}
+      {!ready ? <Muted style={{ marginBottom: 8 }}>{!dest ? t('Choose where you are going.') : !start ? t('Choose where you are coming from.') : !time ? t('Choose an arrival time.') : !backOk ? t('Choose when you want to be back.') : !homeOk ? t('Set your home location') : t('Choose at least one day.')}</Muted> : null}
       <Button title={t('Review booking')} disabled={!ready} onPress={() => setPhase('review')} />
     </Screen>
   );

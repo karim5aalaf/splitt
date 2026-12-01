@@ -108,7 +108,14 @@ const MIGRATIONS = [
   // Lateness: the passenger's late fee (part of fare_share, to the driver) and the driver's lateness pay to the passenger.
   ['ride_seats', 'boarded_at', 'TEXT'],
   ['ride_seats', 'late_fee', 'INTEGER NOT NULL DEFAULT 0'],
-  ['ride_seats', 'driver_late_comp', 'INTEGER NOT NULL DEFAULT 0'], // second drop-off leg + stop, kept when pickups change
+  ['ride_seats', 'driver_late_comp', 'INTEGER NOT NULL DEFAULT 0'],
+  // Round trip: the way back is its own request, linked to the outbound one.
+  ['ride_requests', 'return_of', 'INTEGER REFERENCES ride_requests(id)'],
+  ['recurring_bookings', 'return_arrival_time', 'TEXT'], // weekly plan: also post the way back (same day)
+  ['recurring_bookings', 'pickup_mode', "TEXT NOT NULL DEFAULT 'checkpoint'"],
+  ['recurring_bookings', 'home_lat', 'REAL'],
+  ['recurring_bookings', 'home_lng', 'REAL'],
+  ['recurring_bookings', 'home_address', 'TEXT'], // second drop-off leg + stop, kept when pickups change
 ];
 
 function migrate(d) {

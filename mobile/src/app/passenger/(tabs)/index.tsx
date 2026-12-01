@@ -34,6 +34,8 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
         {r.flexMinutes ? <Badge label={t('±{n} min', { n: num(r.flexMinutes) })} tone="neutral" /> : null}
         {r.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
         {r.recurringId ? <Badge label={t('Repeating')} tone="neutral" /> : null}
+        {r.returnOf ? <Badge label={t('Way back')} tone="info" /> : null}
+        {r.pickupMode === 'home' ? <Badge label={t('Home pickup')} tone="info" /> : null}
       </Row>
       {r.status === 'open' && r.proposedCheckpoint ? (
         <>
@@ -70,6 +72,8 @@ function RecurringCard({ r, onChanged }: { r: Recurring; onChanged: () => void }
         <Badge label={r.isActive ? t('Active') : t('Paused')} tone={r.isActive ? 'good' : 'neutral'} />
       </Row>
       <Muted>{r.weekdays.map((d) => t(WEEKDAYS[d])).join(listSep())} · {t('Arrive by {time}', { time: prettyTime(r.arrivalTime) })} · {t('from {area}', { area: r.area.name })}</Muted>
+      {r.returnArrivalTime ? <Muted>{t('Way back: back by {time}', { time: prettyTime(r.returnArrivalTime) })}</Muted> : null}
+      {r.partner ? <Badge label={t('Weekly partner: {name}', { name: r.partner.name })} tone="good" /> : null}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Button small variant="secondary" title={r.isActive ? t('Pause') : t('Resume')} onPress={async () => {
           await api.post(`/passenger/recurring/${r.id}/${r.isActive ? 'pause' : 'resume'}`);

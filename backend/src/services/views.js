@@ -68,6 +68,7 @@ export function ownRequestView(r) {
     status: r.status,
     statusReason: r.status_reason,
     pickupMode: r.pickup_mode ?? 'checkpoint',
+    returnOf: r.return_of ?? null,
     homeAddress: r.pickup_mode === 'home' ? r.home_address ?? null : null,
     recurringId: r.recurring_id ?? null,
     pendingIncoming: incoming,

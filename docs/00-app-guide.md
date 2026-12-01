@@ -42,9 +42,10 @@ On **Book**:
 4. **When?** A date from tomorrow up to **7 days ahead**, then **the time they want to arrive** (every 30 minutes). Times less than **12 hours away** are greyed out.
 5. **Flexibility:** "Exact time" or "±30 min" (they can share with someone arriving 30 minutes earlier or later).
 6. **Women only** (for female passengers): matched only with women.
-7. **Repeat every week:** for university or work. Each trip is posted automatically 2 days before.
-8. **Review:** from, to, date, arrive-by time, pickup ("worked out for you"), "You pay 50%", payment method, no service fee.
-9. **Done:** shows the **estimated pickup time** (for example "arrive 9:00 → pickup 7:25"), the proposed meeting point on a map, the estimated share, and any passengers they can join right away.
+7. **Book the way back too:** choose when you want to be back (at least 1 hour after arriving). The way back goes from your destination to the meeting point near you, and is matched with others coming back at the same time.
+8. **Repeat every week:** for university or work. Each trip (and the way back) is posted automatically 2 days before.
+9. **Review:** from, to, date, arrive-by time, pickup ("worked out for you"), "You pay 50%", payment method, no service fee.
+10. **Done:** shows the **estimated pickup time** (for example "arrive 9:00 → pickup 7:25"), the proposed meeting point on a map, the estimated share, and any passengers they can join right away.
 
 **How the pickup time is worked out:** arrival time − expected drive time (30% slower on Sunday–Thursday 7–10 am and 3–7 pm) − a safety margin (10 minutes + 20% of the drive), rounded down to 5 minutes.
 
@@ -56,6 +57,7 @@ On **Book**:
 - **Two drop-offs:** when the two destinations differ (up to 3 km apart), the car drops the nearer one first. That passenger pays exactly half. The other pays half plus the extra road distance beyond the first free km (EGP 6/km, rounded up to EGP 5). Both see this before they agree.
 - **Pickup order:** meeting point + home → the meeting-point passenger first, then the home. Home + home → the shorter route; the extra is shared by how far each home is from the meeting point. In the meeting point + home case, the meeting-point passenger may wait at another nearby meeting point (free) if it keeps the trip short.
 - **Changing the pickup:** home ↔ meeting point, until 1 hour before the first pickup. The driver approves nothing: stops, times and charges update by themselves, and the driver and partner are told. Your change never raises your partner's charge.
+- **Weekly partner:** after sharing a ride, either passenger can invite the other to ride together on chosen weekdays. Once accepted, both get a repeating ride and their trips are matched automatically every week, with no request to answer. Either can stop at any time.
 - When both agree, the **shared ride is created**: the meeting point, pickup time and fare become final.
 - A request with no partner closes **12 hours before its arrival time** ("No partner was found in time"). Nobody pays.
 
@@ -130,8 +132,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | ✅ Done and on GitHub |
 | 4 | Driver trip stop by stop | ✅ Done and on GitHub |
 | 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | ✅ Done and on GitHub |
-| 6 | Round trip and weekly plan with the same partner | In progress |
-| 7 | Import many more meeting points for all areas | Planned |
+| 6 | Round trip and weekly plan with the same partner | ✅ Done and on GitHub |
+| 7 | Import many more meeting points for all areas | In progress |
 | 8 | Updated legal texts, Arabic, test checklist, final checks | Planned |
 
 ## Still needed outside the app (before a public launch)

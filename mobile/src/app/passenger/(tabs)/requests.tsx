@@ -3,6 +3,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { DropoffNote, myShareOf } from '../../../components/dropoff';
 import { PairPickupNote } from '../../../components/pickup';
+import { PartnerInvites } from '../../../components/partner';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { egp, genderLabel, prettyDate, prettyTime, reputationText, REQUEST_STATUS } from '../../../lib/format';
@@ -68,6 +69,7 @@ export default function Requests() {
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
+      <PartnerInvites />
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
       {data && data.length === 0 ? <Empty icon="swap" title={t('No join requests')} body={t('When someone asks to share your ride — or you ask to join theirs — it shows up here.')} /> : null}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { config } from '../config.js';
 import { all, one, run, tx } from '../db/index.js';
-import { assertBookable, bookableDates, isValidSlot, matchingDeadline } from '../domain/bookingRules.js';
+import { arrivalInstant, assertBookable, bookableDates, isValidSlot, matchingDeadline } from '../domain/bookingRules.js';
 import { fareView, splitFare } from '../domain/fare.js';
 import { assertPairCompatible, genderCompatible, slotGap, timeCompatible } from '../domain/matching.js';
 import { cairoClock, planPickup } from '../domain/schedule.js';
@@ -122,7 +122,51 @@ const createSchema = z.object({
   ...locationShape,
   ...preferenceShape,
   ...pickupShape,
+  // Round trip: when to be back (same day unless returnDate is given).
+  returnArrivalTime: z.string().optional(),
+  returnDate: z.string().optional(),
 });
+
+/**
+ * Where the way back ends: the passenger's own meeting point (a well-known public place near them),
+ * kept as a destination so others going back to the same place can be matched.
+ */
+function returnDestinationFor(checkpointId) {
+  const cp = one('SELECT * FROM checkpoints WHERE id = ?', checkpointId);
+  const key = `cp:${cp.id}`;
+  const found = one('SELECT * FROM destinations WHERE place_id = ?', key);
+  if (found) return found;
+  let name = cp.name;
+  if (one('SELECT 1 FROM destinations WHERE name = ?', name)) name = `${cp.name} (${t_area(cp.area_id)})`;
+  const info = run("INSERT INTO destinations (name, address, lat, lng, is_active, place_id, source, is_featured) VALUES (?, ?, ?, ?, 1, ?, 'checkpoint', 0)",
+    name, cp.landmark ?? null, cp.lat, cp.lng, key);
+  return one('SELECT * FROM destinations WHERE id = ?', Number(info.lastInsertRowid));
+}
+const t_area = (id) => one('SELECT name FROM areas WHERE id = ?', id)?.name ?? '';
+
+/** Round trip: the way back, from the destination to the passenger's meeting point (inside the booking transaction). */
+function insertReturn(user, input, outbound, recurringId) {
+  const date = input.returnDate ?? input.travelDate;
+  assertBookable(date, input.returnArrivalTime);
+  const outAt = arrivalInstant(input.travelDate, input.arrivalTime);
+  if (arrivalInstant(date, input.returnArrivalTime) < new Date(outAt.getTime() + 60 * 60_000)) {
+    throw badRequest('RETURN_TOO_EARLY', 'The way back must arrive at least 1 hour after the way there.');
+  }
+  const dest = getActiveDestination(input.destinationId);
+  let area;
+  try { area = nearestArea(dest.lat, dest.lng).area; } catch {
+    throw badRequest('RETURN_NOT_SERVED', `Splitt cannot pick up at ${dest.name} yet, so the way back can't be booked.`);
+  }
+  if (!outbound.proposed_checkpoint_id) throw badRequest('RETURN_NOT_SERVED', 'There is no meeting point near you to come back to yet.');
+  const back = returnDestinationFor(outbound.proposed_checkpoint_id);
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  const req = insertRequest(user, {
+    travelDate: date, arrivalTime: input.returnArrivalTime, destinationId: back.id,
+    flexMinutes: input.flexMinutes ?? 0, womenOnly: !!input.womenOnly, recurringId,
+  }, { areaId: area.id, lat: r3(dest.lat), lng: r3(dest.lng) }, { requireCheckpoint: false });
+  run('UPDATE ride_requests SET return_of = ? WHERE id = ?', outbound.id, req.id);
+  return one('SELECT * FROM ride_requests WHERE id = ?', req.id);
+}
 
 /** Home pickup: the exact home position (from the booking location) is kept for the driver and remembered. */
 function homeFromInput(user, input, loc) {
@@ -144,7 +188,12 @@ export function postRequest(user, raw, { recurringId = null } = {}) {
   assertBookable(input.travelDate, input.arrivalTime);
   assertPreferences(user, input);
   const loc = resolveLocation(user, input);
-  return tx(() => insertRequest(user, { ...input, recurringId, home: homeFromInput(user, input, loc) }, loc));
+  if (input.returnArrivalTime && !isValidSlot(input.returnArrivalTime)) throw badRequest('INVALID_TIME', `Return time must be a ${config.slotMinutes}-minute slot.`);
+  return tx(() => {
+    const out = insertRequest(user, { ...input, recurringId, home: homeFromInput(user, input, loc) }, loc);
+    if (input.returnArrivalTime) out.returnRequest = insertReturn(user, input, out, recurringId);
+    return out;
+  });
 }
 
 /**
@@ -163,7 +212,14 @@ export async function createRequest(user, raw) {
     req = postRequest(user, raw);
   }
   suggestMatchesFor(req);
-  return { request: ownRequestView(req), suggestedMatches: findCandidates(user, { requestId: req.id }) };
+  const back = req.returnRequest ?? null;
+  if (back) suggestMatchesFor(back);
+  return {
+    request: ownRequestView(req),
+    suggestedMatches: findCandidates(user, { requestId: req.id }),
+    returnRequest: back ? ownRequestView(back) : null,
+    returnMatches: back ? findCandidates(user, { requestId: back.id }) : [],
+  };
 }
 
 /**
@@ -584,3 +640,49 @@ export function cancelMyRide(user, id) {
 }
 
 export { genderOf };
+
+/**
+ * Weekly partners: matches two partners' trips for the same day directly (no join request to
+ * answer: they agreed once for every week). Returns false when the pair no longer fits.
+ */
+export function matchPartnersDirectly(targetReq, requesterReq, partnershipId) {
+  return tx(() => {
+    const target = one('SELECT * FROM ride_requests WHERE id = ?', targetReq.id);
+    const mine = one('SELECT * FROM ride_requests WHERE id = ?', requesterReq.id);
+    if (target.status !== 'open' || mine.status !== 'open') return false;
+    if (matchingDeadline(target.travel_date, target.arrival_time) <= now()) return false;
+    const tu = one('SELECT * FROM users WHERE id = ?', target.passenger_id);
+    const ru = one('SELECT * FROM users WHERE id = ?', mine.passenger_id);
+    if (!tu.is_active || !ru.is_active || tu.verification_status !== 'approved' || ru.verification_status !== 'approved') return false;
+    const dest = getActiveDestination(target.destination_id);
+    const myDest = getActiveDestination(mine.destination_id);
+    assertPairCompatible(mine, target, { requester: ru.gender, target: tu.gender }, { destinationsNearby: destinationsNearby(dest, myDest) });
+    const dests = [dest, myDest];
+    const plan = withPickups(planPair([point(target), point(mine)], dests), [pickupOfRequest(target), pickupOfRequest(mine)], dests);
+    if (plan.homeTooFar) return false;
+    const half = splitFare(plan.totalFare).perPassenger;
+    assertCanPay(target.passenger_id, half + plan.extras[0]);
+    assertCanPay(mine.passenger_id, half + plan.extras[1]);
+    const dropFirst = plan.dropoffs ? (plan.dropoffs.first === 0 ? 'target' : 'requester') : null;
+    const info = run(
+      `INSERT INTO match_requests (requester_request_id, target_request_id, proposed_checkpoint_id, proposed_total_fare,
+         proposed_distance_km, proposed_duration_min, target_extra, requester_extra, dropoff_first, second_leg_km, plan_json,
+         status, created_at, responded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?)`,
+      mine.id, target.id, plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin, plan.extras[0], plan.extras[1],
+      dropFirst, plan.dropoffs?.secondLegKm ?? null, planJson(plan), ts(), ts());
+    const m = one('SELECT * FROM match_requests WHERE id = ?', Number(info.lastInsertRowid));
+    const created = createSharedRide(m, target, mine);
+    for (const r of [target, mine]) {
+      const ch = run("UPDATE ride_requests SET status = 'matched', shared_ride_id = ?, status_reason = NULL, updated_at = ? WHERE id = ? AND status = 'open'",
+        created.rideId, ts(), r.id);
+      if (ch.changes !== 1) throw conflict('NO_LONGER_AVAILABLE', 'One of the passengers is no longer available for this ride.');
+    }
+    closePendingMatchesFor([target.id, mine.id], 'superseded', 'matched_elsewhere', m.id);
+    const name = (u) => u.full_name.split(' ')[0];
+    notify(target.passenger_id, 'partner_matched', { name: name(ru), date: target.travel_date, time: created.pickupTimeOf(target.passenger_id) }, { rideId: created.rideId, partnershipId });
+    notify(mine.passenger_id, 'partner_matched', { name: name(tu), date: target.travel_date, time: created.pickupTimeOf(mine.passenger_id) }, { rideId: created.rideId, partnershipId });
+    if (config.relaxTripTimeGates) openRideToDrivers(created.rideId);
+    return true;
+  });
+}

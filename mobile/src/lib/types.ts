@@ -34,6 +34,13 @@ export interface LegalDocument { doc: LegalDocId; version: string; language: str
 export interface Recurring {
   id: number; destination: { id: number; name: string }; area: { id: number; name: string }; arrivalTime: string;
   flexMinutes: number; womenOnly: boolean; weekdays: number[]; isActive: boolean; lastPostedFor: string | null;
+  returnArrivalTime: string | null; pickupMode: 'checkpoint' | 'home'; partner: { partnershipId: number; name: string } | null;
+}
+
+/** Two passengers who ride together every week on the given weekdays. */
+export interface Partnership {
+  id: number; status: 'proposed' | 'active'; direction: 'incoming' | 'outgoing'; partner: { id: number; name: string };
+  weekdays: number[]; destination: { id: number; name: string } | null; arrivalTime: string | null; createdAt: string;
 }
 
 export interface Wallet {
@@ -169,6 +176,8 @@ export interface OwnRequest extends PublicRequest {
   status: 'open' | 'matched' | 'completed' | 'cancelled' | 'expired';
   pickupMode: 'checkpoint' | 'home';
   homeAddress: string | null;
+  /** Set on the way back of a round trip: the outbound request. */
+  returnOf: number | null;
   statusReason: string | null;
   recurringId: number | null;
   pendingIncoming: number;

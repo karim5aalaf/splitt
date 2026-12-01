@@ -360,3 +360,20 @@ CREATE TABLE IF NOT EXISTS strikes (
   waive_note  TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_strikes_user ON strikes (user_id, created_at);
+
+-- Weekly partners: two passengers who agreed to ride together on given weekdays. Each keeps their own
+-- repeating booking; when both trips are posted for the same day they are matched automatically.
+CREATE TABLE IF NOT EXISTS partnerships (
+  id              INTEGER PRIMARY KEY,
+  passenger_a_id  INTEGER NOT NULL REFERENCES users(id),   -- proposed it
+  passenger_b_id  INTEGER NOT NULL REFERENCES users(id),
+  ride_id         INTEGER REFERENCES shared_rides(id),     -- the ride they shared when it was proposed
+  weekdays        TEXT NOT NULL,                           -- comma list, 0 = Sunday … 6 = Saturday
+  recurring_a_id  INTEGER REFERENCES recurring_bookings(id),
+  recurring_b_id  INTEGER REFERENCES recurring_bookings(id),
+  status          TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','active','declined','ended')),
+  created_at      TEXT NOT NULL,
+  responded_at    TEXT,
+  ended_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_partnerships_users ON partnerships (passenger_a_id, passenger_b_id, status);

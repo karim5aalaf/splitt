@@ -4,6 +4,7 @@ import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Ti
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
 import { MyPickupCard } from '../../../components/pickup';
 import { PassengerLateness } from '../../../components/lateness';
+import { WeeklyPartnerCard } from '../../../components/partner';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
 import { api, ApiError, errorMessage } from '../../../lib/api';
 import { cairoTime, egp, prettyDate } from '../../../lib/format';
@@ -93,6 +94,7 @@ export default function PassengerRide() {
       {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} lateFee={ride.mySeat.lateFee} lateComp={ride.mySeat.driverLateComp} /> : null}
       <SeatMap seating={ride.seating} />
       <PeopleCard ride={ride} viewer="passenger" />
+      <WeeklyPartnerCard ride={ride} />
       <Timeline ride={ride} />
       {canCancel ? (
         <Button variant="danger" title={t('Cancel my seat')} onPress={async () => {

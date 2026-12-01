@@ -79,7 +79,10 @@ export function runExpiry() {
 export async function runScheduledJobs() {
   runExpiry();
   const { generateDue } = await import('./recurringService.js'); // lazy: avoids an import cycle
-  return generateDue();
+  const posted = generateDue();
+  const { autoMatchPartnerships } = await import('./partnerService.js');
+  autoMatchPartnerships(); // weekly partners: match their trips for the same day
+  return posted;
 }
 
 export function startExpiryJob() {

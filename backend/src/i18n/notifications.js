@@ -44,6 +44,12 @@ const SKIP_REASONS = {
 };
 
 /** type → { en(p), ar(p) } returning { title, body } */
+const DAYS = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  ar: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+};
+const days = (lang, list) => (list ?? []).map((d) => DAYS[lang][d]).join(lang === 'ar' ? '، ' : ', ');
+
 export const TEMPLATES = {
   match_request_received: {
     en: (p) => ({ title: 'A passenger wants to share your ride', body: `Meet at ${p.checkpoint} · arriving ${date('en', p.date)} ${time('en', p.time)} · you would each pay ${money('en', p.share)}. Accept or decline.` }),
@@ -73,7 +79,31 @@ export const TEMPLATES = {
     en: (p) => ({ title: 'New shared ride available', body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${date('en', p.date)} ${time('en', p.time)} · ${money('en', p.fare)}` }),
     ar: (p) => ({ title: 'رحلة مشتركة جديدة متاحة', body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${date('ar', p.date)} ${time('ar', p.time)} · ${money('ar', p.fare)}` }),
   },
-  late_fee: {
+  partner_proposed: {
+    en: (p) => ({ title: 'Ride together every week?', body: `${p.name} would like to share this ride with you every ${days('en', p.weekdays)}. Open Requests to accept.` }),
+    ar: (p) => ({ title: 'تركبان معًا كل أسبوع؟', body: `يريد ${p.name} مشاركة هذه الرحلة معك كل ${days('ar', p.weekdays)}. افتح الطلبات للموافقة.` }),
+  },
+  partner_accepted: {
+    en: (p) => ({ title: 'Weekly partner confirmed', body: `${p.name} agreed. Your trips together are now booked automatically every week.` }),
+    ar: (p) => ({ title: 'تم تأكيد شريك الأسبوع', body: `وافق ${p.name}. ستُحجز رحلاتكما معًا تلقائيًا كل أسبوع.` }),
+  },
+  partner_declined: {
+    en: (p) => ({ title: 'Weekly invitation declined', body: `${p.name} prefers not to ride every week. You can still book together any time.` }),
+    ar: (p) => ({ title: 'تم رفض الدعوة الأسبوعية', body: `يفضل ${p.name} عدم الركوب كل أسبوع. يمكنكما الحجز معًا في أي وقت.` }),
+  },
+  partner_ended: {
+    en: (p) => ({ title: 'Weekly rides stopped', body: `${p.name} stopped riding together every week. Your repeating ride stays; we'll look for other passengers.` }),
+    ar: (p) => ({ title: 'توقفت الرحلات الأسبوعية', body: `أوقف ${p.name} الركوب معًا كل أسبوع. تبقى رحلتك المتكررة وسنبحث عن ركاب آخرين.` }),
+  },
+  partner_matched: {
+    en: (p) => ({ title: `Booked with ${p.name}`, body: `Your weekly ride on ${date('en', p.date)} is booked. Your pickup is at ${time('en', p.time)}.` }),
+    ar: (p) => ({ title: `تم الحجز مع ${p.name}`, body: `تم حجز رحلتكما الأسبوعية يوم ${date('ar', p.date)}. موعد ركوبك الساعة ${time('ar', p.time)}.` }),
+  },
+  partner_match_failed: {
+    en: (p) => ({ title: 'Weekly ride not booked', body: `We couldn't book your weekly ride together on ${date('en', p.date)}. Your request is open, so other passengers can join.` }),
+    ar: (p) => ({ title: 'لم يتم حجز الرحلة الأسبوعية', body: `تعذر حجز رحلتكما الأسبوعية يوم ${date('ar', p.date)}. طلبك مفتوح ويمكن لركاب آخرين الانضمام.` }),
+  },
+    late_fee: {
     en: (p) => ({ title: 'Late fee', body: `The driver waited ${p.minutes} minute(s) past the 5 free minutes. ${money('en', p.fee)} is added to your fare for the driver.` }),
     ar: (p) => ({ title: 'رسوم تأخير', body: `انتظرك السائق ${p.minutes} دقيقة بعد الدقائق الخمس المجانية. أضيف ${money('ar', p.fee)} إلى أجرتك للسائق.` }),
   },

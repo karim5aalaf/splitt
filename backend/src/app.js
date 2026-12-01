@@ -24,6 +24,7 @@ import * as wallet from './services/walletService.js';
 import { getTariff, nearestArea } from './services/geoService.js';
 import * as pickup from './services/pickupService.js';
 import * as reliability from './services/reliabilityService.js';
+import * as partners from './services/partnerService.js';
 import { legalDoc, listLegalDocs } from './legal/index.js';
 import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
@@ -291,6 +292,12 @@ export function createApp() {
   p.post('/requests/:id/pickup', (req, res) => res.json(passenger.changeRequestPickup(req.user, id(req), req.body)));
   p.post('/rides/:id/share', (req, res) => res.json(safety.shareTrip(req.user, id(req))));
   p.post('/rides/:id/share/revoke', (req, res) => res.json(safety.revokeShare(req.user, id(req))));
+  // Weekly partners: ride together every week with someone you shared a ride with.
+  p.post('/rides/:id/weekly-partner', (req, res) => res.status(201).json(partners.proposePartner(req.user, id(req), req.body)));
+  p.get('/partnerships', (req, res) => res.json(partners.listPartnerships(req.user)));
+  p.post('/partnerships/:id/accept', (req, res) => res.json(partners.acceptPartner(req.user, id(req))));
+  p.post('/partnerships/:id/decline', (req, res) => res.json(partners.declinePartner(req.user, id(req))));
+  p.post('/partnerships/:id/end', (req, res) => res.json(partners.endPartner(req.user, id(req))));
   p.get('/recurring', (req, res) => res.json(recurring.listRecurring(req.user)));
   p.post('/recurring', (req, res) => res.status(201).json(recurring.createRecurring(req.user, req.body)));
   p.post('/recurring/:id/pause', (req, res) => res.json(recurring.setRecurringActive(req.user, id(req), false)));

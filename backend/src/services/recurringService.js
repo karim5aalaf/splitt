@@ -22,6 +22,12 @@ const schema = z.object({
   flexMinutes: z.coerce.number().int().refine((n) => config.flexOptions.includes(n)).default(0),
   womenOnly: z.boolean().default(false),
   weekdays: z.array(z.coerce.number().int().min(0).max(6)).min(1, 'Pick at least one day.'),
+  // Weekly plan: also book the way back each day, and/or a home pickup.
+  returnArrivalTime: z.string().refine(isValidSlot, `Return time must be a ${config.slotMinutes}-minute slot.`).optional(),
+  pickupMode: z.enum(['checkpoint', 'home']).default('checkpoint'),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  homeAddress: z.string().trim().max(200).optional(),
 });
 
 export const weekdayOf = (isoDate) => {
@@ -35,6 +41,8 @@ function view(r) {
   return {
     id: r.id, destination: dest, area, arrivalTime: r.arrival_time, flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
     weekdays: r.weekdays.split(',').map(Number), isActive: !!r.is_active, lastPostedFor: r.last_generated_for, createdAt: r.created_at,
+    returnArrivalTime: r.return_arrival_time ?? null, pickupMode: r.pickup_mode ?? 'checkpoint',
+    partner: partnerOf(r.id),
   };
 }
 
@@ -55,14 +63,32 @@ export function createRecurring(user, raw) {
   getActiveDestination(input.destinationId);
   getActiveArea(input.areaId);
   if (input.womenOnly && user.gender !== 'female') throw badRequest('WOMEN_ONLY_FEMALE', 'Only female passengers can request a women-only ride.');
-  const info = run(
-    `INSERT INTO recurring_bookings (passenger_id, destination_id, area_id, arrival_time, flex_minutes, women_only, weekdays, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    user.id, input.destinationId, input.areaId, input.arrivalTime, input.flexMinutes, input.womenOnly ? 1 : 0,
-    [...new Set(input.weekdays)].sort().join(','), now().toISOString());
-  const id = Number(info.lastInsertRowid);
+  if (input.pickupMode === 'home' && (input.lat == null || input.lng == null)) throw badRequest('HOME_LOCATION_REQUIRED', 'Set your home location on the map first.');
+  const id = insertRecurring(user.id, input);
   generateDue({ onlyId: id }); // post the next trips right away if they fall in the next couple of days
   return view(one('SELECT * FROM recurring_bookings WHERE id = ?', id));
+}
+
+/** Stores a repeating booking (also used when two partners agree to ride together every week). */
+export function insertRecurring(passengerId, input) {
+  const info = run(
+    `INSERT INTO recurring_bookings (passenger_id, destination_id, area_id, arrival_time, flex_minutes, women_only, weekdays,
+       return_arrival_time, pickup_mode, home_lat, home_lng, home_address, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    passengerId, input.destinationId, input.areaId, input.arrivalTime, input.flexMinutes ?? 0, input.womenOnly ? 1 : 0,
+    [...new Set(input.weekdays)].sort().join(','), input.returnArrivalTime ?? null, input.pickupMode ?? 'checkpoint',
+    input.pickupMode === 'home' ? input.lat : null, input.pickupMode === 'home' ? input.lng : null, input.homeAddress ?? null,
+    now().toISOString());
+  return Number(info.lastInsertRowid);
+}
+
+/** The weekly partner linked to a repeating booking, if any. */
+function partnerOf(recurringId) {
+  const p = one(`SELECT * FROM partnerships WHERE status = 'active' AND (recurring_a_id = ? OR recurring_b_id = ?)`, recurringId, recurringId);
+  if (!p) return null;
+  const otherId = p.recurring_a_id === recurringId ? p.passenger_b_id : p.passenger_a_id;
+  const u = one('SELECT full_name FROM users WHERE id = ?', otherId);
+  return { partnershipId: p.id, name: u.full_name.split(' ')[0] };
 }
 
 export function setRecurringActive(user, id, active) {
@@ -108,7 +134,10 @@ export function generateDue({ onlyId } = {}) {
         const req = postRequest(user, {
           travelDate: date, arrivalTime: r.arrival_time, destinationId: r.destination_id, areaId: r.area_id,
           flexMinutes: r.flex_minutes, womenOnly: !!r.women_only,
+          ...(r.return_arrival_time ? { returnArrivalTime: r.return_arrival_time } : {}),
+          ...(r.pickup_mode === 'home' ? { pickupMode: 'home', lat: r.home_lat, lng: r.home_lng, homeAddress: r.home_address ?? undefined } : {}),
         }, { recurringId: r.id });
+        if (req.returnRequest) suggestMatchesFor(req.returnRequest);
         const dest = one('SELECT name FROM destinations WHERE id = ?', r.destination_id).name;
         notify(user.id, 'recurring_posted', { destination: dest, date, time: r.arrival_time }, { requestId: req.id });
         suggestMatchesFor(req);
