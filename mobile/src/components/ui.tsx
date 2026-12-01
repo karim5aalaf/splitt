@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { errorMessage } from '../lib/api';
+import { dialogHostReady, openDialog } from '../lib/dialog';
 import type { Tone } from '../lib/format';
 import { isRTL, t } from '../lib/i18n';
 import { Icon, type IconName } from './Icon';
@@ -47,13 +48,20 @@ export const shadow = {
   button: { boxShadow: '0 6px 16px rgba(11, 107, 219, 0.30)' } as ViewStyle,
 };
 
-// ---------- dialogs (React Native Web has no Alert implementation) ----------
-export function notifyUser(title: string, message?: string) {
+// ---------- dialogs: Splitt's own boxes (components/dialog.tsx), with the system ones only as a start-up fallback ----------
+export function notifyUser(title: string, message?: string): Promise<void> {
+  if (dialogHostReady()) {
+    return new Promise((resolve) => openDialog({ title, message, okLabel: t('OK'), resolve: () => resolve() }));
+  }
   if (Platform.OS === 'web') window.alert(message ? `${title}\n\n${message}` : title);
   else Alert.alert(title, message);
+  return Promise.resolve();
 }
 
 export function confirm(title: string, message: string, okLabel = t('Confirm'), destructive = false): Promise<boolean> {
+  if (dialogHostReady()) {
+    return new Promise((resolve) => openDialog({ title, message, okLabel, cancelLabel: t('Back'), destructive, resolve }));
+  }
   if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
   return new Promise((resolve) =>
     Alert.alert(title, message, [

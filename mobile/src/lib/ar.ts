@@ -109,6 +109,7 @@ export const AR: Record<string, string> = {
   'At least 8 characters': '٨ أحرف على الأقل',
   'Average rating': 'متوسط التقييم',
   'Back': 'رجوع',
+  'OK': 'حسناً',
   'Balance': 'الرصيد',
   'Balance to be paid out': 'الرصيد المستحق لك',
   'Base': 'الأساس',

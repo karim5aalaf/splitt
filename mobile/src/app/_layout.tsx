@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { DialogHost } from '../components/dialog';
 import { EASE_OUT, motionOff, native } from '../components/motion';
 import { colors } from '../components/ui';
 import { setLanguageAnimator, t } from '../lib/i18n';
@@ -72,6 +73,7 @@ export default function RootLayout() {
       <SessionProvider>
         <StatusBar style="dark" />
         <RootStack />
+        <DialogHost />
       </SessionProvider>
     </SafeAreaProvider>
   );
