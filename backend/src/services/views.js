@@ -62,7 +62,9 @@ export function ownRequestView(r) {
   let ride = null;
   if (r.shared_ride_id) {
     const s = one('SELECT id, status, driver_id FROM shared_rides WHERE id = ?', r.shared_ride_id);
-    ride = s && { id: s.id, status: s.status, hasDriver: !!s.driver_id };
+    // "missed": the driver marked this passenger as a no-show, so the trip went on (or was cancelled) without them.
+    const seat = s && one('SELECT board_status FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', s.id, r.passenger_id);
+    ride = s && { id: s.id, status: s.status, hasDriver: !!s.driver_id, missed: seat?.board_status === 'no_show' };
   }
   return {
     ...base,
@@ -184,7 +186,10 @@ const CONFIRMED = new Set(['driver_assigned', 'driver_arrived', 'in_progress', '
  */
 export function rideView(s, viewer) {
   const isParty = [s.passenger_a_id, s.passenger_b_id, s.driver_id].includes(viewer.id);
-  const showContacts = (CONFIRMED.has(s.status) && isParty) || viewer.role === 'admin';
+  // A passenger marked as a no-show is off the trip: they no longer see the driver's or partner's phone.
+  const removed = viewer.role === 'passenger'
+    && one('SELECT board_status FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', s.id, viewer.id)?.board_status === 'no_show';
+  const showContacts = (CONFIRMED.has(s.status) && isParty && !removed) || viewer.role === 'admin';
   const seats = all(
     `SELECT rs.*, u.full_name, u.gender, u.phone FROM ride_seats rs JOIN users u ON u.id = rs.passenger_id
      WHERE rs.ride_id = ? ORDER BY rs.seat, rs.passenger_id`, s.id);

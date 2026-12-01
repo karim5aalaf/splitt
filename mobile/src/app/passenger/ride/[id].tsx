@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
@@ -32,7 +32,7 @@ function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () =>
   return (
     <Card style={{ borderColor: colors.warn, borderWidth: 2 }}>
       <SectionTitle>{t('Your ride partner did not come')}</SectionTitle>
-      <Muted>{t('{name} did not arrive at the meeting point. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
+      <Muted>{t('{name} did not come to their pickup. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
       <InfoRow label={t('Full fare')} value={solo} strong />
       <InfoRow label={t('Instead of')} value={egp(myShareOf(ride.fare))} />
       {ride.soloDeadline ? <Muted>{t('Please decide before {time}, otherwise the driver may cancel the trip.', { time: cairoTime(ride.soloDeadline) })}</Muted> : null}
@@ -56,7 +56,8 @@ export default function PassengerRide() {
   if (!ride || !user) return <Screen><Loading /></Screen>;
   const canCancel = ride.status === 'awaiting_driver' || ride.status === 'driver_assigned';
   const me = ride.seating.find((s) => s.isMe);
-  const mustChoose = ride.status === 'driver_arrived' && ride.soloStatus === 'pending' && me?.boardStatus !== 'no_show';
+  const missed = me?.boardStatus === 'no_show';
+  const mustChoose = ride.status === 'driver_arrived' && ride.soloStatus === 'pending' && !missed;
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
@@ -83,11 +84,18 @@ export default function PassengerRide() {
       <PassengerLateness ride={ride} onChanged={reload} />
       {me?.boardStatus === 'no_show' ? (
         me.noShowFee > 0
-          ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the meeting point. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
-          : <Banner tone="warn" title={t('Warning: you missed this ride')}>{t('This time it is only a warning. From your next no-show, half of the fare will be charged.')}</Banner>
+          ? <Banner tone="bad" title={t('No-show fee charged')}
+            action={me.paymentMethod !== 'wallet' ? <Button small title={t('Open wallet')} onPress={() => router.push('/passenger/wallet')} /> : undefined}>
+            {t('You did not come to your pickup. As this is not your first no-show, a fee of {fee} (your half of the fare) goes to the driver.', { fee: egp(me.noShowFee) })}
+            {me.paymentMethod !== 'wallet' ? ` ${t('Settle it from your wallet before your next booking.')}` : ''}
+          </Banner>
+          : <Banner tone="warn" title={t('Warning: you missed this ride')}>{t('This time it is only a warning. From your next no-show you pay your half of the fare, and a third within 90 days suspends your account.')}</Banner>
       ) : null}
       {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
         ? <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner> : null}
+      {/* Marked absent: the trip goes on without you, so only the outcome and the history are shown. */}
+      {missed ? <Timeline ride={ride} /> : null}
+      {missed ? null : <>
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
       {/* Once you're in the car (or the trip is over) the pickup details are no longer useful. */}
       {me?.boardStatus === 'boarded' && ride.status === 'in_progress' && ride.dropoffs?.find((d) => d.passengerIds.includes(me.passengerId))?.droppedAt
@@ -111,6 +119,7 @@ export default function PassengerRide() {
           await reload();
         }} />
       ) : null}
+      </>}
     </Screen>
   );
 }

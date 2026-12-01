@@ -51,13 +51,18 @@ export function markPassenger(user, rideId, passengerId, outcome) {
       throw conflict('TOO_EARLY', `You can mark a no-show after ${config.lateness.passengerNoShowMinutes} minutes of waiting from the pickup time.`);
     }
     // Strike ladder over 90 days: 1st warning; from the 2nd the passenger pays their share; 3rd suspends.
-    const charged = addStrike(passengerId, ride.id, 'passenger_no_show').consequence !== 'warning';
+    const strike = addStrike(passengerId, ride.id, 'passenger_no_show');
+    const charged = strike.consequence !== 'warning';
     run("UPDATE ride_seats SET board_status = 'no_show', payment_status = ?, no_show_fee = ? WHERE ride_id = ? AND passenger_id = ?",
       charged ? 'paid' : 'void', charged ? seat.fare_share : 0, ride.id, passengerId);
     if (charged) chargeNoShow(ride, seat, user.id);
     else if (seat.payment_method === 'wallet') releaseHold(ride.id, passengerId);
+    // They are off the trip: a live trip link they shared stops working.
+    run('UPDATE trip_shares SET revoked_at = ? WHERE ride_id = ? AND passenger_id = ? AND revoked_at IS NULL', ts(), ride.id, passengerId);
     logEvent(ride.id, user.id, 'passenger_no_show', charged ? 'charged' : 'warning');
-    notify(passengerId, 'passenger_no_show', { charged, share: toEgp(seat.fare_share) }, { rideId: ride.id });
+    notify(passengerId, 'passenger_no_show', {
+      charged, share: toEgp(seat.fare_share), count: strike.count, wallet: seat.payment_method === 'wallet', home: seat.pickup_mode === 'home',
+    }, { rideId: ride.id });
 
     // If the other passenger is not absent, they now decide: full fare alone, or cancel.
     const other = one("SELECT * FROM ride_seats WHERE ride_id = ? AND passenger_id <> ?", ride.id, passengerId);

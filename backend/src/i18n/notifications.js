@@ -175,11 +175,13 @@ export const TEMPLATES = {
   },
   passenger_no_show: {
     en: (p) => p.charged
-      ? { title: 'No-show fee charged', body: `You did not come to the meeting point again. As stated in the Terms, a no-show fee of ${money('en', p.share)} (your half of the fare) has been charged.` }
-      : { title: 'Warning: you missed your ride', body: 'The driver reported you did not come to the meeting point. This time it is only a warning — from your next no-show, half of the fare will be charged.' },
+      ? { title: 'No-show fee charged', body: `You did not come to your pickup again. As stated in the Terms, a no-show fee of ${money('en', p.share)} (your half of the fare) goes to the driver${
+        p.wallet ? ' and was taken from your wallet.' : '. Settle it from the Wallet screen before your next booking.'}${(p.count ?? 0) < 3 ? ' A third missed ride within 90 days suspends your account.' : ''}` }
+      : { title: 'Warning: you missed your ride', body: 'The driver reported you did not come to your pickup. This time it is only a warning. From your next no-show you pay your half of the fare, and a third within 90 days suspends your account.' },
     ar: (p) => p.charged
-      ? { title: 'تم احتساب رسوم عدم الحضور', body: `لم تحضر إلى نقطة التجمع مرة أخرى. وفقًا للشروط تم احتساب رسوم عدم حضور قدرها ${money('ar', p.share)} (نصف الأجرة).` }
-      : { title: 'تنبيه: لم تحضر رحلتك', body: 'أبلغ السائق أنك لم تحضر إلى نقطة التجمع. هذه المرة مجرد تنبيه — ابتداءً من الغياب القادم سيتم احتساب نصف الأجرة عليك.' },
+      ? { title: 'تم احتساب رسوم عدم الحضور', body: `لم تحضر إلى مكان ركوبك مرة أخرى. وفقًا للشروط تُحتسب رسوم عدم حضور قدرها ${money('ar', p.share)} (نصف الأجرة) لصالح السائق${
+        p.wallet ? '، وتم خصمها من محفظتك.' : '. سددها من شاشة المحفظة قبل حجزك القادم.'}${(p.count ?? 0) < 3 ? ' الغياب الثالث خلال 90 يومًا يوقف حسابك.' : ''}` }
+      : { title: 'تنبيه: لم تحضر رحلتك', body: 'أبلغ السائق أنك لم تحضر إلى مكان ركوبك. هذه المرة مجرد تنبيه. من الغياب القادم ستدفع نصف الأجرة، والغياب الثالث خلال 90 يومًا يوقف حسابك.' },
   },
   partner_no_show_choice: {
     en: (p) => ({ title: 'Your ride partner did not come', body: `Continue alone and pay the full fare of ${money('en', p.total)}, or cancel the trip at no cost. Please decide in the app within ${p.minutes} minutes.` }),

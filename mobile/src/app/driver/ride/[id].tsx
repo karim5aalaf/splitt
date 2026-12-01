@@ -32,6 +32,8 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
   const stop = step.stop != null ? ride.pickups.find((p) => p.order === step.stop) : undefined;
   const stopTitle = stop ? (stop.kind === 'home' ? t("{name}'s home", { name: stop.passengerIds.map((pid) => nameOf(pid).split(' ')[0]).join(', ') }) : stop.name ?? ride.checkpoint.name) : '';
   const many = ride.pickups.length > 1;
+  const absentNames = ride.seating.filter((x) => x.boardStatus === 'no_show').map((x) => x.name.split(' ')[0]).join(listSep());
+  const inCar = ride.seating.filter((x) => x.boardStatus === 'boarded').map((x) => x.name.split(' ')[0]).join(listSep());
 
   if (step.action === 'arrive' && stop) {
     return (
@@ -68,6 +70,7 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
           const p = ride.seating.find((x) => x.passengerId === pid)!;
           return <PassengerRow key={pid} p={p} arrivedAt={stop.arrivedAt} pickupAt={p.pickupAt} onMark={(o) => mark(pid, o)} />;
         })}
+        {inCar ? <Muted style={{ marginTop: 4 }}>{t('In the car: {names}', { names: inCar })}</Muted> : null}
         {p2Note(ride)}
       </Card>
     );
@@ -76,9 +79,9 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
   if (step.action === 'start') {
     return (
       <Card style={st.next}>
-        <Text style={st.kicker}>{t('Everyone is in')}</Text>
+        <Text style={st.kicker}>{absentNames ? t('Ready to go') : t('Everyone is in')}</Text>
         <Text style={st.title}>{t('Start the trip')}</Text>
-        <Muted>{t('Make sure the passengers are seated as shown.')}</Muted>
+        <Muted>{absentNames ? t('{name} did not come. Only the passengers in the car travel.', { name: absentNames }) : t('Make sure the passengers are seated as shown.')}</Muted>
         <Gap h={10} />
         <Button title={t('Start trip')} onPress={() => post('start')} />
       </Card>
@@ -192,7 +195,14 @@ export default function DriverRide() {
         <Button variant="danger" title={t('Cancel the trip (no passengers came)')} onPress={() => act('cancel-no-show', t('Cancel the trip?'), t('Neither passenger came. The trip will be cancelled.'))} />
       ) : null}
       {ride.status === 'cancelled' && (ride.statusReason === 'partner_no_show' || ride.statusReason === 'all_no_show')
-        ? <Banner tone="info" title={t('Trip cancelled — no-show')}>{t('No fixed fee is charged for cancelled trips.')}</Banner> : null}
+        ? (
+          <Banner tone="info" title={t('Trip cancelled — no-show')}>
+            {t('No fixed fee is charged for cancelled trips.')}
+            {absent.some((p) => p.noShowFee > 0)
+              ? ` ${t('You receive {list} in no-show fees in your wallet.', { list: absent.filter((p) => p.noShowFee > 0).map((p) => `${egp(p.noShowFee)} ${t('from {name}', { name: p.name.split(' ')[0] })}`).join(listSep()) })}`
+              : ''}
+          </Banner>
+        ) : null}
 
       {ride.status === 'awaiting_driver' ? (
         <Button title={t('Accept this ride')} onPress={async () => {
@@ -209,7 +219,8 @@ export default function DriverRide() {
       <PickupStopsCard ride={ride} />
       {mine ? <SafetyActions ride={ride} viewer="driver" /> : null}
       <SeatMap seating={ride.seating} />
-      <FareBox fare={ride.fare} mode="driver" />
+      {/* A cancelled trip earns nothing (any no-show fee is shown with that passenger). */}
+      {['cancelled', 'expired'].includes(ride.status) ? null : <FareBox fare={ride.fare} mode="driver" soloRide={ride.soloStatus === 'accepted'} />}
       <PeopleCard ride={ride} viewer="driver" />
       <Timeline ride={ride} />
       {mine && ride.status === 'driver_assigned' ? (

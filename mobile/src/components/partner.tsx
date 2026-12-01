@@ -21,7 +21,8 @@ export function WeeklyPartnerCard({ ride }: { ride: Ride }) {
   const partnerSeat = ride.seating.find((s) => !s.isMe);
   const { data, reload } = useLoader(() => api.get<Partnership[]>('/passenger/partnerships'), [ride.id]);
   const [days, setDays] = useState<number[]>([]);
-  if (!partnerSeat || !data || ['cancelled', 'expired'].includes(ride.status)) return null;
+  // Only someone you actually rode with (neither of you was a no-show).
+  if (!partnerSeat || !data || ['cancelled', 'expired'].includes(ride.status) || ride.seating.some((s) => s.boardStatus === 'no_show')) return null;
   const p = data.find((x) => x.partner.id === partnerSeat.passengerId);
   const name = partnerSeat.name.split(' ')[0];
 

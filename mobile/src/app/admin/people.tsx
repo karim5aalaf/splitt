@@ -28,22 +28,27 @@ function Strikes() {
   if (!data?.length) return <Empty icon="shield" title={t('No strikes in the last 90 days')} />;
   return (
     <>
-      <Muted>{t('1st strike: warning · 2nd: fine · 3rd: account suspended until you review it. Waive a strike for a genuine emergency; its fine is refunded.')}</Muted>
+      <Muted>{t('1st strike: warning · 2nd: charged (a driver pays a fine, a passenger pays their half of the fare) · 3rd: account suspended until you review it. Waive a strike for a genuine emergency; the charge is refunded.')}</Muted>
       <Field label={t('Note for a waiver (optional)')} value={note} onChangeText={setNote} />
       {data.map((s) => (
         <Card key={s.id}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{s.name}</Text>
-            <Badge label={s.waivedAt ? t('Waived') : t(CONSEQUENCES[s.consequence])} tone={s.waivedAt ? 'neutral' : s.consequence === 'warning' ? 'warn' : 'bad'} />
+            <Badge label={s.waivedAt ? t('Waived') : s.consequence === 'fine' && s.reason === 'passenger_no_show' ? t('Charged') : t(CONSEQUENCES[s.consequence])} tone={s.waivedAt ? 'neutral' : s.consequence === 'warning' ? 'warn' : 'bad'} />
           </Row>
           <Muted>{t(REASONS[s.reason])}{s.rideId ? ` · ${t('Ride #{id}', { id: s.rideId })}` : ''} · {cairoDateTime(s.createdAt)}</Muted>
-          {s.fine ? <InfoRow label={t('Fine')} value={egp(s.fine)} /> : null}
+          {s.fine ? <InfoRow label={s.reason === 'passenger_no_show' ? t('No-show fee') : t('Fine')} value={egp(s.fine)} /> : null}
           {s.waiveNote ? <Muted>{t('Note: {n}', { n: s.waiveNote })}</Muted> : null}
           <Row style={{ marginTop: 6 }}>
             {!s.waivedAt ? <Button small variant="secondary" title={t('Waive')} onPress={async () => {
+              const ok = await confirm(t('Waive this strike?'), s.fine
+                ? t('It will no longer count against {name}, and {amount} is refunded to their wallet.', { name: s.name, amount: egp(s.fine) })
+                : t('It will no longer count against {name}.', { name: s.name }), t('Waive'));
+              if (!ok) return;
               try { await api.post(`/admin/strikes/${s.id}/waive`, { note: note.trim() || undefined }); setNote(''); reload(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
             }} /> : null}
-            {!s.userActive ? <Button small title={t('Reactivate account')} onPress={async () => {
+            {/* One button per person: on their newest strike. */}
+            {!s.userActive && data.find((x) => x.userId === s.userId)?.id === s.id ? <Button small title={t('Reactivate account')} onPress={async () => {
               try { await api.post(`/admin/users/${s.userId}/active`, { active: true }); reload(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
             }} /> : null}
           </Row>

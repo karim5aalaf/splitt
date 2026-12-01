@@ -5,6 +5,10 @@ import { config } from '../config.js';
 import { all, one, run, tx } from '../db/index.js';
 import { cairoDate, now } from '../lib/clock.js';
 import { AppError, badRequest, conflict, unauthorized } from '../lib/errors.js';
+
+/** A suspended account (e.g. three strikes in 90 days) can't sign in until an admin reactivates it. */
+const suspended = () => new AppError(403, 'ACCOUNT_SUSPENDED',
+  'Your account is suspended until Splitt reviews it. This happens after three strikes, such as missed rides, within 90 days. You will be notified when it is active again.');
 import { assertPhoneVerified, consumeCode, sendCode } from './phoneCodeService.js';
 import { ageOn, parseNationalId } from '../lib/nationalId.js';
 import { toEgp } from '../domain/fare.js';
@@ -159,7 +163,7 @@ export async function login(raw, meta = {}) {
     }
     throw unauthorized('Incorrect phone number or password.');
   }
-  if (!user.is_active) throw unauthorized('This account has been deactivated.');
+  if (!user.is_active) throw suspended();
   if (user.failed_logins || user.locked_until) run('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?', user.id);
 
   if (user.role === 'admin' && config.adminTwoFactor) {
@@ -186,7 +190,7 @@ export function resetPassword(raw) {
     'UPDATE users SET password_hash = ?, token_version = token_version + 1, failed_logins = 0, locked_until = NULL, phone_verified_at = COALESCE(phone_verified_at, ?) WHERE id = ?',
     bcrypt.hashSync(input.newPassword, 10), now().toISOString(), user.id,
   );
-  if (!user.is_active) throw unauthorized('This account has been deactivated.');
+  if (!user.is_active) throw suspended();
   const fresh = one('SELECT * FROM users WHERE id = ?', user.id);
   return { token: signToken(fresh), user: profileView(fresh) };
 }

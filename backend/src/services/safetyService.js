@@ -26,12 +26,16 @@ export function reputation(userId) {
   let failed = 0;
   if (role === 'driver') {
     completed = one("SELECT COUNT(*) AS n FROM shared_rides WHERE driver_id = ? AND status = 'completed'", userId).n;
-    failed = one("SELECT COUNT(*) AS n FROM ride_events WHERE actor_id = ? AND event IN ('driver_withdrew','driver_no_show')", userId).n;
+    // A driver no-show counts even when the passengers were the ones who cancelled (driver 15+ minutes late).
+    failed = one("SELECT COUNT(*) AS n FROM ride_events WHERE actor_id = ? AND event = 'driver_withdrew'", userId).n
+      + one("SELECT COUNT(*) AS n FROM shared_rides WHERE driver_id = ? AND status_reason = 'driver_no_show'", userId).n;
   } else {
     completed = one(`SELECT COUNT(*) AS n FROM ride_seats s JOIN shared_rides r ON r.id = s.ride_id
                      WHERE s.passenger_id = ? AND r.status = 'completed' AND s.board_status <> 'no_show'`, userId).n;
     failed = one("SELECT COUNT(*) AS n FROM ride_seats WHERE passenger_id = ? AND board_status = 'no_show'", userId).n
-      + one("SELECT COUNT(*) AS n FROM shared_rides WHERE cancelled_by = ?", userId).n;
+      // Cancelling because the partner or the driver did not come is allowed at no cost and does not count.
+      + one(`SELECT COUNT(*) AS n FROM shared_rides WHERE cancelled_by = ?
+             AND COALESCE(status_reason, '') NOT IN ('partner_no_show', 'all_no_show', 'driver_no_show')`, userId).n;
   }
   const total = completed + failed;
   return {
@@ -77,6 +81,9 @@ export function shareTrip(user, rideId) {
   const ride = getRideOr404(rideId);
   if (![ride.passenger_a_id, ride.passenger_b_id].includes(user.id)) throw forbidden('NOT_YOUR_RIDE', 'This is not your ride.');
   if (!SHAREABLE.includes(ride.status)) throw conflict('NOT_SHAREABLE', 'This ride can no longer be shared.');
+  if (one('SELECT board_status FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', ride.id, user.id)?.board_status === 'no_show') {
+    throw conflict('NOT_SHAREABLE', 'This ride can no longer be shared.');
+  }
   let row = one('SELECT * FROM trip_shares WHERE ride_id = ? AND passenger_id = ?', ride.id, user.id);
   if (!row) {
     run('INSERT INTO trip_shares (token, ride_id, passenger_id, created_at) VALUES (?, ?, ?, ?)',

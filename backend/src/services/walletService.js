@@ -145,7 +145,8 @@ export function settleRide(ride, seats) {
 const REFERENCE_LABELS = {
   'reservation updated': 'Reservation updated', 'driver bonus': 'Splitt bonus', 'late fee': 'Late fee',
   'driver late: paid to you': 'Driver lateness pay', 'late arrival paid to passenger': 'Late arrival paid to passenger',
-  'strike fine': 'Strike fine', 'driver no-show: paid to you': 'Driver no-show compensation', 'strike fine refunded': 'Fine refunded',
+  'strike fine': 'Strike fine', 'driver no-show: paid to you': 'Driver no-show compensation', 'strike fine refunded': 'Fine refunded', 'no-show fee refunded': 'No-show fee refunded',
+  'no-show fee from passenger': 'No-show fee from a passenger', 'solo trip: full fare reserved': 'Full fare reserved (travelling alone)',
 };
 
 const KIND_LABELS = {

@@ -9,8 +9,10 @@ import { MiniMap, openInMaps } from './MiniMap';
 import { Badge, Button, Card, colors, confirm, Field, H2, InfoRow, Muted, notifyUser, Row, SectionTitle, Stars } from './ui';
 
 /** Same numbers on both sides: the passenger view shows the share, the driver view shows the net. */
-export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, lateFee = 0, lateComp = 0 }: {
+export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, lateFee = 0, lateComp = 0, soloRide = false }: {
   fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number; homeFare?: number; lateFee?: number; lateComp?: number;
+  /** Driver view: one passenger did not come and the other pays the whole fare. */
+  soloRide?: boolean;
 }) {
   const share = (myShare ?? fare.myShare ?? fare.perPassenger) - lateFee;
   const myExtra = fare.myExtra ?? 0;
@@ -57,7 +59,7 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, late
             <Text style={st.big}>{egp(fare.driverNet)}</Text>
             <Muted>{t('you keep')}</Muted>
           </View>
-          <InfoRow label={t('Total fare (2 × 50%)')} value={egp(fare.sharedTotal ?? fare.total)} />
+          <InfoRow label={soloRide ? t('Total fare (one passenger pays all)') : t('Total fare (2 × 50%)')} value={egp(fare.sharedTotal ?? fare.total)} />
           {extras ? <InfoRow label={t("Passengers' extras")} value={`+ ${egp(extras)}`} /> : null}
           <InfoRow label={t('Splitt fixed fee')} value={`− ${egp(fare.platformFee)}`} />
         </>
@@ -67,7 +69,10 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, late
 }
 
 /** Top-down car diagram showing who sits where (front passenger seat + rear bench). */
-export function SeatMap({ seating }: { seating: Ride['seating'] }) {
+export function SeatMap({ seating: all }: { seating: Ride['seating'] }) {
+  // Someone marked as a no-show is not in the car.
+  const absent = all.filter((x) => x.boardStatus === 'no_show');
+  const seating = all.filter((x) => x.boardStatus !== 'no_show');
   const front = seating.filter((x) => x.seat === 'front');
   const rear = seating.filter((x) => x.seat === 'rear');
   const Seat = ({ p, label }: { p?: Ride['seating'][number]; label: string }) => (
@@ -90,7 +95,8 @@ export function SeatMap({ seating }: { seating: Ride['seating'] }) {
         </Row>
       </View>
       <Muted style={{ marginTop: 8 }}>
-        {front.length === 0 ? t('Both passengers sit in the rear.') : rear.some((r) => r.gender === 'female') && front[0]?.gender === 'male'
+        {absent.length ? absent.map((p) => (p.isMe ? t('You did not come.') : t('{name} did not come.', { name: p.name.split(' ')[0] }))).join(' ')
+          : front.length === 0 ? t('Both passengers sit in the rear.') : rear.some((r) => r.gender === 'female') && front[0]?.gender === 'male'
           ? t('Female passenger sits in the rear, male passenger in front.') : t('One passenger in front, one in the rear.')}
       </Muted>
     </Card>
@@ -121,11 +127,20 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
   );
 }
 
+const REASON_LABELS: Record<string, string> = {
+  partner_no_show: 'a passenger did not come',
+  all_no_show: 'neither passenger came',
+  driver_no_show: 'the driver did not come',
+  no_driver: 'no driver accepted this ride',
+};
+
 export function RideHeader({ ride }: { ride: Ride }) {
   // With two pickups, "Driver has arrived" is only true for the passenger at that stop; the other is still waiting.
   const myStop = ride.mySeat ? ride.pickups?.find((p) => p.order === ride.mySeat!.pickupOrder) : null;
-  const s = ride.status === 'driver_arrived' && myStop && !myStop.arrivedAt
-    ? { label: 'Driver on the way', tone: 'info' as const } : RIDE_STATUS[ride.status];
+  const missed = ride.seating.find((x) => x.isMe)?.boardStatus === 'no_show';
+  const s = missed ? { label: 'You missed this ride', tone: 'bad' as const }
+    : ride.status === 'driver_arrived' && myStop && !myStop.arrivedAt
+      ? { label: 'Driver on the way', tone: 'info' as const } : RIDE_STATUS[ride.status];
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -149,7 +164,7 @@ export function RideHeader({ ride }: { ride: Ride }) {
           ))}
         </View>
       ) : null}
-      {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
+      {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(REASON_LABELS[ride.statusReason] ?? ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
     </Card>
   );
 }
@@ -172,9 +187,20 @@ export function PeopleCard({ ride, viewer }: { ride: Ride; viewer: 'passenger' |
       {ride.seating.filter((p) => !p.isMe).map((p) => (
         <View key={p.passengerId} style={{ marginBottom: 8 }}>
           <Text style={st.person}>{p.name}</Text>
-          <Muted>{genderLabel(p.gender)} · {seatLabel(p.seat)} · {t('pays {amount}', { amount: egp(p.fareShare) })}</Muted>
+          {p.boardStatus === 'no_show' ? (
+            <>
+              <Muted>{genderLabel(p.gender)} · {t('Did not come')}</Muted>
+              {viewer === 'driver' && p.noShowFee > 0 ? <Muted>{t('No-show fee {fee}, paid to you', { fee: egp(p.noShowFee) })}</Muted> : null}
+            </>
+          ) : ['cancelled', 'expired'].includes(ride.status) ? (
+            <Muted>{genderLabel(p.gender)} · {seatLabel(p.seat)}</Muted>
+          ) : (
+            <>
+              <Muted>{genderLabel(p.gender)} · {seatLabel(p.seat)} · {t('pays {amount}', { amount: egp(p.fareShare) })}</Muted>
+              {viewer === 'driver' ? <Muted>{p.paymentMethod === 'wallet' ? t('Pays in app') : t('Pays cash')}</Muted> : null}
+            </>
+          )}
           <Muted>{reputationText(p.reputation)}</Muted>
-          {viewer === 'driver' ? <Muted>{p.paymentMethod === 'wallet' ? t('Pays in app') : t('Pays cash')}</Muted> : null}
           {p.phone ? <Button small variant="ghost" title={t('Call {phone}', { phone: p.phone })} onPress={() => Linking.openURL(`tel:${p.phone}`)} /> : null}
         </View>
       ))}

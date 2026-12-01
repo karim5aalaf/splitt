@@ -13,7 +13,8 @@ import { useLoader, useSession } from '../../../lib/session';
 import type { OwnRequest, Recurring } from '../../../lib/types';
 
 function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void }) {
-  const st = r.sharedRide ? RIDE_STATUS[r.sharedRide.status] : REQUEST_STATUS[r.status];
+  const st = r.sharedRide?.missed ? { label: 'You missed this ride', tone: 'bad' as const }
+    : r.sharedRide ? RIDE_STATUS[r.sharedRide.status] : REQUEST_STATUS[r.status];
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -99,8 +100,10 @@ export default function MyTrips() {
   });
   if (!user) return null;
   const reqs = data?.requests ?? [];
-  const active = reqs.filter((r) => r.status === 'open' || r.status === 'matched');
-  const past = reqs.filter((r) => !(r.status === 'open' || r.status === 'matched'));
+  // A ride you were marked absent from is over for you, even while it goes on for your partner.
+  const isActive = (r: OwnRequest) => (r.status === 'open' || r.status === 'matched') && !r.sharedRide?.missed;
+  const active = reqs.filter(isActive);
+  const past = reqs.filter((r) => !isActive(r));
   const tomorrow = meta?.bookableDates[0];
 
   return (

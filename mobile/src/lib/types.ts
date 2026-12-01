@@ -183,7 +183,7 @@ export interface OwnRequest extends PublicRequest {
   recurringId: number | null;
   pendingIncoming: number;
   pendingOutgoing: number;
-  sharedRide: { id: number; status: RideStatus; hasDriver: boolean } | null;
+  sharedRide: { id: number; status: RideStatus; hasDriver: boolean; missed?: boolean } | null;
 }
 
 export interface JoinRequest {

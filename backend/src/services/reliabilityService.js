@@ -96,7 +96,10 @@ export function addStrike(userId, rideId, reason, { fineTo = [] } = {}) {
     for (const pid of fineTo) ledger(pid, rideId, each, 'driver no-show: paid to you');
   }
   if (consequence === 'suspended') run('UPDATE users SET is_active = 0 WHERE id = ?', userId);
-  notify(userId, 'strike', { reason, consequence, count, fine: toEgp(fine), days: config.strikes.windowDays }, { rideId });
+  // A passenger's no-show alert already explains the warning or charge; only a suspension needs its own alert.
+  if (reason !== 'passenger_no_show' || consequence === 'suspended') {
+    notify(userId, 'strike', { reason, consequence, count, fine: toEgp(fine), days: config.strikes.windowDays }, { rideId });
+  }
   return { consequence, count, fine };
 }
 
@@ -122,12 +125,16 @@ export function driverNoShow(ride, { cancelledBy = null } = {}) {
 /** Admin: strikes in the last 90 days (or one user's). */
 export function listStrikes({ userId } = {}) {
   const since = addMinutes(now(), -config.strikes.windowDays * 24 * 60).toISOString();
+  // A passenger's no-show "fine" is the no-show fee kept on their seat.
+  const cols = `SELECT s.*, u.full_name, u.role, u.is_active,
+    (SELECT rs.no_show_fee FROM ride_seats rs WHERE rs.ride_id = s.ride_id AND rs.passenger_id = s.user_id AND s.reason = 'passenger_no_show') AS no_show_fee
+    FROM strikes s JOIN users u ON u.id = s.user_id`;
   const rows = userId
-    ? all('SELECT s.*, u.full_name, u.role, u.is_active FROM strikes s JOIN users u ON u.id = s.user_id WHERE s.user_id = ? ORDER BY s.id DESC', userId)
-    : all('SELECT s.*, u.full_name, u.role, u.is_active FROM strikes s JOIN users u ON u.id = s.user_id WHERE s.created_at >= ? ORDER BY s.id DESC LIMIT 200', since);
+    ? all(`${cols} WHERE s.user_id = ? ORDER BY s.id DESC`, userId)
+    : all(`${cols} WHERE s.created_at >= ? ORDER BY s.id DESC LIMIT 200`, since);
   return rows.map((s) => ({
     id: s.id, userId: s.user_id, name: s.full_name, role: s.role, userActive: !!s.is_active, rideId: s.ride_id, reason: s.reason,
-    consequence: s.consequence, fine: toEgp(s.fine), createdAt: s.created_at, waivedAt: s.waived_at, waiveNote: s.waive_note,
+    consequence: s.consequence, fine: toEgp(s.fine || s.no_show_fee || 0), createdAt: s.created_at, waivedAt: s.waived_at, waiveNote: s.waive_note,
   }));
 }
 
@@ -148,6 +155,10 @@ export function waiveStrike(admin, strikeId, note) {
     if (s.waived_at) throw conflict('ALREADY_WAIVED', 'This strike was already waived.');
     run('UPDATE strikes SET waived_at = ?, waived_by = ?, waive_note = ? WHERE id = ?', ts(), admin.id, note ?? null, s.id);
     if (s.fine) ledger(s.user_id, s.ride_id, s.fine, 'strike fine refunded');
+    // A passenger's charged no-show: the fee is refunded too (the driver keeps it; Splitt covers it).
+    const fee = s.reason === 'passenger_no_show'
+      ? one('SELECT no_show_fee FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', s.ride_id, s.user_id)?.no_show_fee ?? 0 : 0;
+    if (fee) ledger(s.user_id, s.ride_id, fee, 'no-show fee refunded');
     notify(s.user_id, 'strike_waived', {}, { rideId: s.ride_id });
     return listStrikes({ userId: s.user_id }).find((x) => x.id === s.id);
   });

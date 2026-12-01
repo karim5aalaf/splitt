@@ -51,6 +51,14 @@ export function PassengerLateness({ ride, onChanged }: { ride: Ride; onChanged: 
     const start = waitStartOf(stop.arrivedAt, stop.at);
     const freeEnd = start + L.passengerFreeMinutes * MIN;
     const absentFrom = start + L.passengerNoShowMinutes * MIN;
+    if (now < start) {
+      // The driver is early: waiting only starts at the pickup time.
+      return (
+        <Banner tone="good" title={t('Your driver is already here')}>
+          {t('Your pickup is at {time}. The driver waits for free until {free}.', { time: cairoTime(stop.at), free: cairoTime(new Date(freeEnd).toISOString()) })}
+        </Banner>
+      );
+    }
     if (now < freeEnd) {
       return (
         <Banner tone="good" title={t('Your driver is waiting for you')}>
@@ -59,10 +67,13 @@ export function PassengerLateness({ ride, onChanged }: { ride: Ride; onChanged: 
       );
     }
     if (now < absentFrom) {
-      const minutes = Math.ceil((now - freeEnd) / MIN);
+      // Each full minute counts, as on the server.
+      const minutes = Math.floor((now - freeEnd) / MIN);
       return (
         <Banner tone="warn" title={t('Hurry, please: the driver is waiting')}>
-          {t('Late fee so far: {fee} ({n} min). At {time} the driver may mark you absent.', { fee: egp(minutes * L.perMinute), n: num(minutes), time: cairoTime(new Date(absentFrom).toISOString()) })}
+          {minutes > 0
+            ? t('Late fee so far: {fee} ({n} min). At {time} the driver may mark you absent.', { fee: egp(minutes * L.perMinute), n: num(minutes), time: cairoTime(new Date(absentFrom).toISOString()) })
+            : t('Free waiting is over. Each full minute now costs {fee}. At {time} the driver may mark you absent.', { fee: egp(L.perMinute), time: cairoTime(new Date(absentFrom).toISOString()) })}
         </Banner>
       );
     }
@@ -105,7 +116,7 @@ export function WaitingTimer({ arrivedAt, pickupAt }: { arrivedAt: string | null
       {now < freeEnd
         ? t('Waiting {w} · free for {left} more', { w: clock(now - start), left: clock(freeEnd - now) })
         : now < absentFrom
-          ? t('Waiting {w} · late fee {fee} so far · no-show possible at {time}', { w: clock(now - start), fee: egp(Math.ceil((now - freeEnd) / MIN) * L.perMinute), time: cairoTime(new Date(absentFrom).toISOString()) })
+          ? t('Waiting {w} · late fee {fee} so far · no-show possible at {time}', { w: clock(now - start), fee: egp(Math.floor((now - freeEnd) / MIN) * L.perMinute), time: cairoTime(new Date(absentFrom).toISOString()) })
           : t('Waiting {w} · you may mark a no-show (call first)', { w: clock(now - start) })}
     </Muted>
   );
