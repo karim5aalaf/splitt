@@ -149,6 +149,9 @@ export function withdrawRide(user, id, raw = {}) {
   return getRideOr404(id).driver_id === user.id ? getRide(user, id) : { ok: true };
 }
 
+/** The first pickup stop's number (1 for every ride). */
+const firstStopOrder = (rideId) => one('SELECT MIN(pickup_order) AS o FROM ride_seats WHERE ride_id = ?', rideId).o ?? 1;
+
 function getOwnActiveRide(user, id) {
   const ride = getRideOr404(id);
   if (ride.driver_id !== user.id) throw forbidden('NOT_YOUR_RIDE', 'This ride is not assigned to you.');
@@ -170,30 +173,105 @@ export function cancelForNoShow(user, rideId) {
 }
 
 const TRANSITIONS = {
-  arrive: { from: ['driver_assigned'], to: 'driver_arrived', column: 'arrived_at' },
   start: { from: ['driver_arrived'], to: 'in_progress', column: 'started_at' },
   complete: { from: ['in_progress'], to: 'completed', column: 'completed_at' },
 };
 
+/** Pickup stops in order: [{ order, seats: [...] }]. Passengers at the same place share one stop. */
+function pickupStops(seats) {
+  const byOrder = new Map();
+  for (const s of seats) {
+    const k = s.pickup_order ?? 1;
+    if (!byOrder.has(k)) byOrder.set(k, []);
+    byOrder.get(k).push(s);
+  }
+  return [...byOrder.entries()].sort((a, b) => a[0] - b[0]).map(([order, list]) => ({ order, seats: list }));
+}
+
+/** A no-show at one stop: the other passenger first decides (full fare alone, or cancel). */
+function assertNoSoloPending(ride, seats) {
+  if (seats.some((s) => s.board_status === 'no_show') && seats.some((s) => s.board_status !== 'no_show') && ride.solo_status !== 'accepted') {
+    throw conflict('SOLO_DECISION_PENDING', 'The other passenger must first agree in the app to pay the full fare, or the trip is cancelled.');
+  }
+}
+
+/**
+ * Stop by stop: the driver arrives at pickup stop `order`. The first arrival marks the driver as
+ * arrived; arriving at a later pickup means the car has left the earlier ones (trip in progress).
+ */
+export function arriveAtStop(user, id, order) {
+  assertApprovedDriver(user);
+  tx(() => {
+    const ride = getOwnActiveRide(user, id);
+    const seats = all('SELECT * FROM ride_seats WHERE ride_id = ?', ride.id);
+    const stops = pickupStops(seats);
+    const stop = stops.find((s) => s.order === order);
+    if (!stop) throw notFound('Stop');
+    if (stop.seats.every((s) => s.pickup_arrived_at)) throw conflict('ALREADY_ARRIVED', 'You have already marked arrival at this stop.');
+    if (order === stops[0].order) {
+      if (ride.status !== 'driver_assigned') throw conflict('INVALID_STATE', 'You have already started this trip.');
+      if (!config.relaxTripTimeGates) {
+        const opensAt = addMinutes(new Date(ride.departure_at), -config.tripActionWindowMinutes);
+        if (now() < opensAt) throw conflict('TOO_EARLY', 'You can mark arrival on the day of the trip, close to pickup time.');
+      }
+      run("UPDATE shared_rides SET status = 'driver_arrived', arrived_at = ? WHERE id = ?", ts(), ride.id);
+    } else {
+      if (!['driver_arrived', 'in_progress'].includes(ride.status)) throw conflict('INVALID_STATE', 'Start at the first pickup.');
+      const earlier = stops.filter((s) => s.order < order).flatMap((s) => s.seats);
+      if (earlier.some((s) => s.board_status === 'pending')) throw conflict('PASSENGERS_UNCONFIRMED', 'Confirm each passenger at the earlier stop first.');
+      assertNoSoloPending(ride, seats);
+      if (ride.status === 'driver_arrived') run("UPDATE shared_rides SET status = 'in_progress', started_at = ? WHERE id = ?", ts(), ride.id);
+    }
+    for (const s of stop.seats) {
+      run('UPDATE ride_seats SET pickup_arrived_at = ? WHERE ride_id = ? AND passenger_id = ?', ts(), ride.id, s.passenger_id);
+      if (s.board_status !== 'pending') continue;
+      const place = s.pickup_mode === 'home' ? 'home' : one('SELECT name FROM checkpoints WHERE id = ?', s.pickup_checkpoint_id ?? ride.checkpoint_id).name;
+      notify(s.passenger_id, 'ride_status_changed', { status: 'driver_arrived', checkpoint: place }, { rideId: ride.id, status: 'driver_arrived' });
+    }
+    logEvent(ride.id, user.id, 'driver_arrived_stop', String(order));
+  });
+  return getRide(user, id);
+}
+
+/** Drop-off stop `order` reached: the passengers going there are marked as dropped off. */
+export function dropOff(user, id, order) {
+  assertApprovedDriver(user);
+  tx(() => {
+    const ride = getOwnActiveRide(user, id);
+    if (ride.status !== 'in_progress') throw conflict('INVALID_STATE', 'Start the trip first.');
+    const seats = all('SELECT * FROM ride_seats WHERE ride_id = ?', ride.id);
+    if (seats.some((s) => s.board_status === 'pending')) throw conflict('PASSENGERS_UNCONFIRMED', 'Pick up every passenger first.');
+    const here = seats.filter((s) => (s.dropoff_order ?? 1) === order && s.board_status === 'boarded' && !s.dropped_at);
+    if (here.length === 0) throw conflict('NOTHING_TO_DROP', 'No passenger to drop off at this stop.');
+    for (const s of here) run('UPDATE ride_seats SET dropped_at = ? WHERE ride_id = ? AND passenger_id = ?', ts(), ride.id, s.passenger_id);
+    logEvent(ride.id, user.id, 'dropped_off', String(order));
+  });
+  return getRide(user, id);
+}
+
 /** Stages 10 + 11: ride execution and financial settlement. */
 export function tripAction(user, id, action) {
   assertApprovedDriver(user);
+  if (action === 'arrive') return arriveAtStop(user, id, firstStopOrder(id));
   const t = TRANSITIONS[action];
   if (!t) throw badRequest('INVALID_ACTION', 'Unknown trip action.');
   tx(() => {
     const ride = getOwnActiveRide(user, id);
     if (!t.from.includes(ride.status)) throw conflict('INVALID_STATE', `Cannot ${action} a ride that is ${ride.status.replaceAll('_', ' ')}.`);
     const seats = all('SELECT * FROM ride_seats WHERE ride_id = ?', ride.id);
-    if (action === 'arrive' && !config.relaxTripTimeGates) {
-      const opensAt = addMinutes(new Date(ride.departure_at), -config.tripActionWindowMinutes);
-      if (now() < opensAt) throw conflict('TOO_EARLY', 'You can mark arrival on the day of the trip, close to departure time.');
-    }
     if (action === 'start') {
-      if (seats.some((s) => s.board_status === 'pending')) throw conflict('PASSENGERS_UNCONFIRMED', 'Confirm each passenger as boarded or no-show first.');
-      if (!seats.some((s) => s.board_status === 'boarded')) throw conflict('NO_PASSENGERS', 'No passenger boarded. Cancel the ride as a no-show instead.');
-      if (seats.some((s) => s.board_status === 'no_show') && ride.solo_status !== 'accepted') {
-        throw conflict('SOLO_DECISION_PENDING', 'The passenger must first agree in the app to pay the full fare, or the trip is cancelled.');
+      // Leaving the pickup(s) reached so far: everyone there is confirmed; later pickups may follow.
+      if (seats.some((s) => s.pickup_arrived_at && s.board_status === 'pending')) {
+        throw conflict('PASSENGERS_UNCONFIRMED', 'Confirm each passenger as boarded or no-show first.');
       }
+      if (!seats.some((s) => s.board_status !== 'no_show')) throw conflict('NO_PASSENGERS', 'No passenger boarded. Cancel the ride as a no-show instead.');
+      assertNoSoloPending(ride, seats);
+    }
+    if (action === 'complete') {
+      if (seats.some((s) => s.board_status === 'pending')) throw conflict('PASSENGERS_UNCONFIRMED', 'Pick up every passenger first.');
+      if (!seats.some((s) => s.board_status === 'boarded')) throw conflict('NO_PASSENGERS', 'No passenger boarded. Cancel the ride as a no-show instead.');
+      assertNoSoloPending(ride, seats);
+      run("UPDATE ride_seats SET dropped_at = COALESCE(dropped_at, ?) WHERE ride_id = ? AND board_status = 'boarded'", ts(), ride.id);
     }
     run(`UPDATE shared_rides SET status = ?, ${t.column} = ? WHERE id = ?`, t.to, ts(), ride.id);
     logEvent(ride.id, user.id, `trip_${action}`);

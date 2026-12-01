@@ -55,7 +55,7 @@ export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
 export const RIDE_STATUS: Record<RideStatus, { label: string; tone: Tone }> = {
   awaiting_driver: { label: 'Finding a driver', tone: 'warn' },
   driver_assigned: { label: 'Confirmed', tone: 'good' },
-  driver_arrived: { label: 'Driver at checkpoint', tone: 'info' },
+  driver_arrived: { label: 'Driver has arrived', tone: 'info' },
   in_progress: { label: 'On the way', tone: 'info' },
   completed: { label: 'Completed', tone: 'neutral' },
   cancelled: { label: 'Cancelled', tone: 'bad' },

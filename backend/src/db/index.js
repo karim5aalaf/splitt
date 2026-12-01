@@ -102,7 +102,9 @@ const MIGRATIONS = [
   ['ride_seats', 'home_fare', 'INTEGER NOT NULL DEFAULT 0'], // part of extra_fare
   ['ride_seats', 'dropoff_fare', 'INTEGER NOT NULL DEFAULT 0'], // part of extra_fare
   ['shared_rides', 'pickup_changed_at', 'TEXT'],
-  ['shared_rides', 'after_first_drop_min', 'INTEGER NOT NULL DEFAULT 0'], // second drop-off leg + stop, kept when pickups change
+  ['shared_rides', 'after_first_drop_min', 'INTEGER NOT NULL DEFAULT 0'],
+  // Stop-by-stop trip: when the driver reached each passenger's pickup.
+  ['ride_seats', 'pickup_arrived_at', 'TEXT'], // second drop-off leg + stop, kept when pickups change
 ];
 
 function migrate(d) {

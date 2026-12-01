@@ -65,7 +65,7 @@ On **Book**:
 - If nobody has taken it **45 minutes before pickup**, Splitt adds an **EGP 10 bonus**.
 - If still no driver **30 minutes before pickup**, the ride is cancelled, both passengers are told, and nobody pays.
 - A driver cannot take two rides whose times overlap.
-- **On the trip:** directions to the meeting point → "I've arrived" → mark each passenger **Boarded** or **No-show** → **Start trip** → **Complete**.
+- **On the trip, one step at a time:** the screen always shows the next step with directions: go to pickup 1 → "I've arrived" → mark who got in (**Boarded** / **No-show**) → pickup 2 (if any) → drop-off 1 (if two) → **Complete trip**. Each passenger is told when the driver reaches *their* pickup; a home passenger sees "Your driver is on the way" while the partner is collected first.
 - **Earnings:** each trip's fare, the EGP 5 Splitt fee, any bonus, and the total.
 
 ## 5. Money
@@ -119,8 +119,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 1 | Booking by arrival time, 2-hour driver dispatch, EGP 10 bonus, EGP 6/km | ✅ Done and on GitHub |
 | 2 | Nearby destinations (within 3 km) with two drop-offs; the second passenger pays the distance beyond the first free km | ✅ Done and on GitHub |
 | 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | ✅ Done and on GitHub |
-| 4 | Driver trip stop by stop | In progress |
-| 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | Planned |
+| 4 | Driver trip stop by stop | ✅ Done and on GitHub |
+| 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | In progress |
 | 6 | Round trip and weekly plan with the same partner | Planned |
 | 7 | Import many more meeting points for all areas | Planned |
 | 8 | Updated legal texts, Arabic, test checklist, final checks | Planned |

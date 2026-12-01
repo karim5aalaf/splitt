@@ -140,6 +140,32 @@ function joinPickupView(m, target, viewerIndex) {
   };
 }
 
+/**
+ * What the driver should do now, stop by stop:
+ *   arrive (at pickup n) → mark (passengers there) → … → leave → drop off (n) → complete.
+ * 'wait' = the other passenger is deciding after a no-show.
+ */
+export function driverNextStep(s, seats) {
+  if (['completed', 'cancelled', 'expired', 'awaiting_driver'].includes(s.status)) return null;
+  const orders = [...new Set(seats.map((x) => x.pickup_order ?? 1))].sort((a, b) => a - b);
+  const pendingNoShowChoice = seats.some((x) => x.board_status === 'no_show') && seats.some((x) => x.board_status !== 'no_show') && s.solo_status !== 'accepted';
+  for (const o of orders) {
+    const here = seats.filter((x) => (x.pickup_order ?? 1) === o);
+    if (!here.some((x) => x.board_status === 'pending')) continue;
+    if (!here.every((x) => x.pickup_arrived_at)) {
+      if (pendingNoShowChoice) return { action: 'wait' };
+      return { action: 'arrive', stop: o, last: o === orders[orders.length - 1] };
+    }
+    return { action: 'mark', stop: o, passengerIds: here.filter((x) => x.board_status === 'pending').map((x) => x.passenger_id) };
+  }
+  if (pendingNoShowChoice) return { action: 'wait' };
+  if (!seats.some((x) => x.board_status === 'boarded')) return { action: 'cancel' };
+  if (s.status === 'driver_arrived') return { action: 'start' };
+  const drops = [...new Set(seats.filter((x) => x.board_status === 'boarded' && !x.dropped_at).map((x) => x.dropoff_order ?? 1))].sort((a, b) => a - b);
+  if (drops.length > 1) return { action: 'dropoff', stop: drops[0] };
+  return { action: 'complete' };
+}
+
 function vehicleView(driverId) {
   const d = one('SELECT * FROM driver_profiles WHERE user_id = ?', driverId);
   return d && {
@@ -264,6 +290,7 @@ export function rideView(s, viewer) {
       reputation: reputation(d.id),
     };
   }
+  if (viewer.id === s.driver_id) view.nextStep = driverNextStep(s, seats);
   const mySeat = seats.find((x) => x.passenger_id === viewer.id);
   if (mySeat) {
     view.mySeat = {

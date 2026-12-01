@@ -298,7 +298,10 @@ export function createApp() {
   d.post('/rides/:id/reject', (req, res) => res.json(driver.rejectRide(req.user, id(req), req.body)));
   d.post('/rides/:id/withdraw', (req, res) => res.json(driver.withdrawRide(req.user, id(req), req.body)));
   d.post('/rides/:id/cancel-no-show', (req, res) => res.json(driver.cancelForNoShow(req.user, id(req))));
-  // board | no-show for one passenger at the checkpoint
+  // Stop by stop: arrive at pickup n, drop off at drop-off n.
+  d.post('/rides/:id/stops/:order/arrive', (req, res) => res.json(driver.arriveAtStop(req.user, id(req), Number(req.params.order))));
+  d.post('/rides/:id/dropoffs/:order/done', (req, res) => res.json(driver.dropOff(req.user, id(req), Number(req.params.order))));
+  // board | no-show for one passenger at their pickup
   d.post('/rides/:id/passengers/:pid/:outcome', (req, res) =>
     res.json(driver.markPassenger(req.user, id(req), Number(req.params.pid), req.params.outcome)));
   // arrive | start | complete (validated in tripAction)

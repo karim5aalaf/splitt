@@ -33,9 +33,10 @@ export function markPassenger(user, rideId, passengerId, outcome) {
   tx(() => {
     const ride = getRideOr404(rideId);
     assertDriverOf(user, ride);
-    if (ride.status !== 'driver_arrived') throw conflict('INVALID_STATE', 'Mark passengers after you arrive at the checkpoint.');
+    if (!['driver_arrived', 'in_progress'].includes(ride.status)) throw conflict('INVALID_STATE', 'Mark passengers after you arrive at their pickup.');
     const seat = one('SELECT * FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', ride.id, passengerId);
     if (!seat) throw notFound('Passenger');
+    if (!seat.pickup_arrived_at) throw conflict('INVALID_STATE', 'Mark this passenger after you arrive at their pickup.');
     if (seat.board_status !== 'pending') throw conflict('ALREADY_MARKED', 'This passenger has already been confirmed.');
 
     if (outcome === 'board') {
@@ -44,8 +45,8 @@ export function markPassenger(user, rideId, passengerId, outcome) {
       return;
     }
 
-    if (!config.relaxTripTimeGates && now() < new Date(ride.departure_at)) {
-      throw conflict('TOO_EARLY', 'You can mark a no-show once the departure time has passed.');
+    if (!config.relaxTripTimeGates && now() < new Date(seat.pickup_at ?? ride.departure_at)) {
+      throw conflict('TOO_EARLY', "You can mark a no-show once this passenger's pickup time has passed.");
     }
     const charged = priorNoShows(passengerId, ride.id) + 1 >= config.noShowChargeFromCount;
     run("UPDATE ride_seats SET board_status = 'no_show', payment_status = ?, no_show_fee = ? WHERE ride_id = ? AND passenger_id = ?",
@@ -75,7 +76,7 @@ export function soloDecision(user, rideId, raw) {
     const ride = getRideOr404(rideId);
     const seat = one('SELECT * FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', ride.id, user.id);
     if (!seat) throw forbidden('NOT_YOUR_RIDE', 'This is not your ride.');
-    if (ride.status !== 'driver_arrived' || ride.solo_status !== 'pending' || seat.board_status === 'no_show') {
+    if (!['driver_arrived', 'in_progress'].includes(ride.status) || ride.solo_status !== 'pending' || seat.board_status === 'no_show') {
       throw conflict('NO_DECISION_NEEDED', 'There is no decision to make for this ride.');
     }
     if (!accept) {
@@ -105,7 +106,7 @@ export function driverCancelNoShow(user, rideId) {
   tx(() => {
     const ride = getRideOr404(rideId);
     assertDriverOf(user, ride);
-    if (ride.status !== 'driver_arrived') throw conflict('INVALID_STATE', 'This ride cannot be cancelled now.');
+    if (!['driver_arrived', 'in_progress'].includes(ride.status)) throw conflict('INVALID_STATE', 'This ride cannot be cancelled now.');
     const seats = all('SELECT * FROM ride_seats WHERE ride_id = ?', ride.id);
     const absent = seats.filter((s) => s.board_status === 'no_show').length;
     if (absent === 0) throw conflict('NO_NO_SHOW', 'Mark the absent passenger as a no-show first.');

@@ -208,6 +208,8 @@ export interface Ride {
   /** First pickup of the trip (the driver's start); pickupTime is the viewer's own. */
   firstPickupTime: string;
   pickupChange?: { allowed: boolean; until: string; partnerAtHome: boolean };
+  /** Driver only: what to do now (arrive at pickup n, mark passengers, start, drop off n, complete, wait, cancel). */
+  nextStep?: { action: 'arrive' | 'mark' | 'start' | 'dropoff' | 'complete' | 'wait' | 'cancel'; stop?: number; last?: boolean; passengerIds?: number[] } | null;
   checkpoint: CheckpointRef;
   travelDate: string;
   /** The arrival time both passengers chose (HH:MM) and its instant. */
