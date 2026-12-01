@@ -7,6 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
 import { getRideOr404, logEvent, voidRide } from './rideService.js';
 import { chargeNoShow, holdExtraShare, releaseHold } from './walletService.js';
+import { addStrike, chargeLateBoarding, noShowAllowedFrom } from './reliabilityService.js';
 
 /**
  * No-show policy (owner decision; Terms §12, Driver Agreement §5):
@@ -41,14 +42,16 @@ export function markPassenger(user, rideId, passengerId, outcome) {
 
     if (outcome === 'board') {
       run("UPDATE ride_seats SET board_status = 'boarded' WHERE ride_id = ? AND passenger_id = ?", ride.id, passengerId);
+      chargeLateBoarding(ride, seat); // minutes 6–10 of waiting cost EGP 2.50 each
       logEvent(ride.id, user.id, 'passenger_boarded', String(passengerId));
       return;
     }
 
-    if (!config.relaxTripTimeGates && now() < new Date(seat.pickup_at ?? ride.departure_at)) {
-      throw conflict('TOO_EARLY', "You can mark a no-show once this passenger's pickup time has passed.");
+    if (!config.relaxTripTimeGates && now() < noShowAllowedFrom(seat, ride)) {
+      throw conflict('TOO_EARLY', `You can mark a no-show after ${config.lateness.passengerNoShowMinutes} minutes of waiting from the pickup time.`);
     }
-    const charged = priorNoShows(passengerId, ride.id) + 1 >= config.noShowChargeFromCount;
+    // Strike ladder over 90 days: 1st warning; from the 2nd the passenger pays their share; 3rd suspends.
+    const charged = addStrike(passengerId, ride.id, 'passenger_no_show').consequence !== 'warning';
     run("UPDATE ride_seats SET board_status = 'no_show', payment_status = ?, no_show_fee = ? WHERE ride_id = ? AND passenger_id = ?",
       charged ? 'paid' : 'void', charged ? seat.fare_share : 0, ride.id, passengerId);
     if (charged) chargeNoShow(ride, seat, user.id);

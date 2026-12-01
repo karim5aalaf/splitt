@@ -73,7 +73,35 @@ export const TEMPLATES = {
     en: (p) => ({ title: 'New shared ride available', body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${date('en', p.date)} ${time('en', p.time)} · ${money('en', p.fare)}` }),
     ar: (p) => ({ title: 'رحلة مشتركة جديدة متاحة', body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${date('ar', p.date)} ${time('ar', p.time)} · ${money('ar', p.fare)}` }),
   },
-  pickup_changed: {
+  late_fee: {
+    en: (p) => ({ title: 'Late fee', body: `The driver waited ${p.minutes} minute(s) past the 5 free minutes. ${money('en', p.fee)} is added to your fare for the driver.` }),
+    ar: (p) => ({ title: 'رسوم تأخير', body: `انتظرك السائق ${p.minutes} دقيقة بعد الدقائق الخمس المجانية. أضيف ${money('ar', p.fee)} إلى أجرتك للسائق.` }),
+  },
+  driver_late_paid: {
+    en: (p) => ({ title: 'Your driver was late', body: `The driver arrived ${p.minutes} minute(s) after the 10 free minutes. ${money('en', p.amount)} was added to your Splitt wallet.` }),
+    ar: (p) => ({ title: 'تأخر سائقك', body: `وصل السائق متأخرًا ${p.minutes} دقيقة بعد الدقائق العشر المجانية. أضيف ${money('ar', p.amount)} إلى محفظتك في سبليت.` }),
+  },
+  strike: {
+    en: (p) => ({
+      title: p.consequence === 'suspended' ? 'Account suspended' : p.consequence === 'fine' ? 'Strike and fine' : 'Warning',
+      body: `${{ driver_no_show: 'You did not come to a ride.', late_withdraw: 'You withdrew within 2 hours of pickup.', passenger_no_show: 'You missed a ride.' }[p.reason]} This is strike ${p.count} in ${p.days} days. ${
+        p.consequence === 'suspended' ? 'Your account is suspended until Splitt reviews it.' : p.consequence === 'fine' ? (p.fine ? `A fine of ${money('en', p.fine)} was charged.` : 'This one is charged.') : 'This time it is only a warning.'} In an emergency, contact Splitt support.`,
+    }),
+    ar: (p) => ({
+      title: p.consequence === 'suspended' ? 'تم إيقاف الحساب' : p.consequence === 'fine' ? 'مخالفة وغرامة' : 'تحذير',
+      body: `${{ driver_no_show: 'لم تحضر إلى رحلة.', late_withdraw: 'انسحبت قبل موعد الركوب بأقل من ساعتين.', passenger_no_show: 'تغيبت عن رحلة.' }[p.reason]} هذه المخالفة رقم ${p.count} خلال ${p.days} يومًا. ${
+        p.consequence === 'suspended' ? 'تم إيقاف حسابك حتى تراجعه سبليت.' : p.consequence === 'fine' ? (p.fine ? `تم خصم غرامة ${money('ar', p.fine)}.` : 'تم احتسابها عليك.') : 'هذه المرة مجرد تحذير.'} في حالات الطوارئ تواصل مع دعم سبليت.`,
+    }),
+  },
+  account_reactivated: {
+    en: () => ({ title: 'Account active again', body: 'Splitt reviewed your account. You can use Splitt again; please keep to the pickup times.' }),
+    ar: () => ({ title: 'تم تفعيل حسابك مجددًا', body: 'راجعت سبليت حسابك ويمكنك استخدام التطبيق مرة أخرى. من فضلك التزم بمواعيد الركوب.' }),
+  },
+  strike_waived: {
+    en: () => ({ title: 'Strike removed', body: 'Splitt reviewed your case and removed the strike. Any fine has been refunded to your wallet.' }),
+    ar: () => ({ title: 'تم إلغاء المخالفة', body: 'راجعت سبليت حالتك وألغت المخالفة، وتمت إعادة أي غرامة إلى محفظتك.' }),
+  },
+    pickup_changed: {
     en: (p) => ({ title: 'Pickup updated', body: `${p.name} changed their pickup. Your pickup is now ${time('en', p.time)}; you pay ${money('en', p.share)}.` }),
     ar: (p) => ({ title: 'تم تحديث الركوب', body: `غيّر ${p.name} طريقة ركوبه. موعد ركوبك الآن ${time('ar', p.time)}، وتدفع ${money('ar', p.share)}.` }),
   },

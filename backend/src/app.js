@@ -23,6 +23,7 @@ import * as safety from './services/safetyService.js';
 import * as wallet from './services/walletService.js';
 import { getTariff, nearestArea } from './services/geoService.js';
 import * as pickup from './services/pickupService.js';
+import * as reliability from './services/reliabilityService.js';
 import { legalDoc, listLegalDocs } from './legal/index.js';
 import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
@@ -135,10 +136,19 @@ export function createApp() {
       passengerArrivalLeadMinutes: config.passengerArrivalLeadMinutes,
       driverVisibleMinutes: config.driverVisibleMinutes,
       driverAcceptCutoffMinutes: config.driverAcceptCutoffMinutes,
+      // Demo server: trip steps (arrive, no-show…) are allowed at any time.
+      demoMode: config.relaxTripTimeGates,
       // Home pickup: the extra km × per-km price, rounded up to EGP 5, at least EGP 5; switchable until 1 hour before.
       homePickup: { minimum: 5, roundTo: 5, perKm: getTariff().perKm / 100, switchLockMinutes: config.pickupSwitchLockMinutes },
       // Two drop-offs: destinations up to this far apart; the second passenger pays beyond the free km.
       nearbyDestinationKm: config.nearbyDestinationKm,
+      // Lateness rules (minutes and EGP) for the live timers.
+      lateness: {
+        passengerFreeMinutes: config.lateness.passengerFreeMinutes, passengerNoShowMinutes: config.lateness.passengerNoShowMinutes,
+        perMinute: config.lateness.perMinutePiasters / 100, driverFreeMinutes: config.lateness.driverFreeMinutes,
+        driverCancelMinutes: config.lateness.driverCancelMinutes, driverNoShowFine: config.strikes.finePiasters / 100,
+        strikeWindowDays: config.strikes.windowDays,
+      },
       dropoffFreeKm: config.dropoffFreeKm,
       areas: all('SELECT id, name, governorate, center_lat AS lat, center_lng AS lng FROM areas WHERE is_active = 1 ORDER BY name'),
       // Popular destinations shown as quick picks; any other place is found through map search.
@@ -313,6 +323,9 @@ export function createApp() {
   const a = express.Router();
   a.use(authenticate, requireRole('admin'));
   a.get('/stats', (_req, res) => res.json(admin.stats()));
+  a.get('/strikes', (req, res) => res.json(reliability.listStrikes({ userId: req.query.userId ? Number(req.query.userId) : undefined })));
+  a.post('/strikes/:id/waive', (req, res) => res.json(reliability.waiveStrike(req.user, id(req), req.body?.note)));
+  a.post('/users/:id/active', (req, res) => res.json(reliability.setUserActive(id(req), !!req.body?.active)));
   a.get('/areas', (_req, res) => res.json(admin.listAreas()));
   a.post('/areas', (req, res) => res.status(201).json(admin.createArea(req.body)));
   a.patch('/areas/:id', (req, res) => res.json(admin.updateArea(id(req), req.body)));

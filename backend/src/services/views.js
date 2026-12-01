@@ -262,6 +262,8 @@ export function rideView(s, viewer) {
       fareShare: toEgp(x.fare_share),
       extraFare: toEgp(x.extra_fare ?? 0),
       homeFare: toEgp(x.home_fare ?? 0),
+      lateFee: toEgp(x.late_fee ?? 0),
+      driverLateComp: toEgp(x.driver_late_comp ?? 0),
       pickupMode: x.pickup_mode ?? 'checkpoint',
       pickupOrder: x.pickup_order ?? 1,
       pickupAt: x.pickup_at ?? s.departure_at,
@@ -298,7 +300,11 @@ export function rideView(s, viewer) {
       pickupMode: mySeat.pickup_mode ?? 'checkpoint', pickupOrder: mySeat.pickup_order ?? 1, pickupAt: mySeat.pickup_at ?? s.departure_at,
       homeFare: toEgp(mySeat.home_fare ?? 0), dropoffFare: toEgp(mySeat.dropoff_fare ?? 0),
       homeAddress: mySeat.pickup_mode === 'home' ? mySeat.pickup_address ?? null : null,
+      lateFee: toEgp(mySeat.late_fee ?? 0), driverLateComp: toEgp(mySeat.driver_late_comp ?? 0),
     };
+    // The driver is 15+ minutes late to the first pickup: the passenger may cancel free.
+    view.driverLateCancel = s.status === 'driver_assigned' && !!s.driver_id
+      && now() >= addMinutes(departureAt, config.lateness.driverCancelMinutes);
     // Switching home ↔ meeting point: until 1 hour before pickup, while no trip has started.
     view.pickupChange = {
       allowed: ['awaiting_driver', 'driver_assigned'].includes(s.status) && now() < switchUntil,

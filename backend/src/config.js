@@ -106,6 +106,20 @@ export const config = {
   // Case "meeting point + home": the meeting-point passenger may wait at another meeting point
   // if it adds at most this much to the route.
   spotToleranceKm: 1,
+  // Lateness (owner decisions). Passengers: waiting starts at the later of the driver's arrival and
+  // the pickup time; 5 free minutes, then EGP 2.50 per minute to the driver; a no-show from 10 minutes.
+  // Drivers: 10 free minutes after the pickup time, then EGP 2.50 per minute to each waiting passenger
+  // (up to the EGP 50 no-show fine); from 15 minutes late the passengers may cancel free (driver no-show).
+  lateness: {
+    passengerFreeMinutes: 5,
+    passengerNoShowMinutes: 10,
+    perMinutePiasters: 250,
+    driverFreeMinutes: 10,
+    driverCancelMinutes: 15,
+    driverCompCapPiasters: 5000,
+  },
+  // Strikes over the last 90 days: 1st warning, 2nd EGP 50 fine, 3rd suspension (admin review).
+  strikes: { windowDays: 90, finePiasters: 5000, suspendAt: 3, lateWithdrawMinutes: 120 },
   // Passengers can switch between home and meeting point until this long before pickup.
   pickupSwitchLockMinutes: 60,
   // Two meeting places closer than this are the same checkpoint.

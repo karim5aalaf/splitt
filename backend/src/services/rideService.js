@@ -10,6 +10,7 @@ import { conflict, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
 import { holdShares, releaseHolds } from './walletService.js';
 import { writeRidePickups } from './pickupService.js';
+import { driverLateCancelOpen, driverNoShow } from './reliabilityService.js';
 
 const ts = () => now().toISOString();
 
@@ -158,6 +159,11 @@ export function cancelByPassenger(user, rideId, reason = 'Passenger cancelled') 
     if (![ride.passenger_a_id, ride.passenger_b_id].includes(user.id)) throw forbidden('NOT_YOUR_RIDE', 'This is not your ride.');
     if (!['awaiting_driver', 'driver_assigned'].includes(ride.status)) {
       throw conflict('CANNOT_CANCEL', 'This ride can no longer be cancelled in the app. Please contact support.');
+    }
+    // The driver is 15+ minutes late to the first pickup: cancelling is free and counts as a driver no-show.
+    if (driverLateCancelOpen(ride)) {
+      driverNoShow(ride, { cancelledBy: user.id });
+      return one('SELECT * FROM shared_rides WHERE id = ?', ride.id);
     }
     run(`UPDATE shared_rides SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, status_reason = ? WHERE id = ?`,
       ts(), user.id, reason, ride.id);

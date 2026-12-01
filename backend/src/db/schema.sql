@@ -343,3 +343,20 @@ CREATE TABLE IF NOT EXISTS sos_alerts (
   resolved_at TEXT,
   resolved_by INTEGER REFERENCES users(id)
 );
+
+-- Reliability strikes (owner decision): counted over the last 90 days; an admin can waive one
+-- (genuine emergency). Drivers: no-show, or withdrawing within 2 hours of pickup. Passengers: no-shows.
+-- 1st = warning, 2nd = fine, 3rd = account suspended for admin review.
+CREATE TABLE IF NOT EXISTS strikes (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  ride_id     INTEGER REFERENCES shared_rides(id),
+  reason      TEXT NOT NULL CHECK (reason IN ('driver_no_show','late_withdraw','passenger_no_show')),
+  consequence TEXT NOT NULL CHECK (consequence IN ('warning','fine','suspended')),
+  fine        INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  waived_at   TEXT,
+  waived_by   INTEGER REFERENCES users(id),
+  waive_note  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_strikes_user ON strikes (user_id, created_at);

@@ -90,7 +90,7 @@ describe('nearby destinations: two drop-offs', () => {
     const pickup = new Date(sql.one('SELECT departure_at FROM shared_rides WHERE id = ?', ride.id).departure_at);
     setNow(new Date(pickup.getTime() - 15 * 60_000).toISOString());
     assert.equal((await as(api, t.mahmoud).post(`/driver/rides/${ride.id}/arrive`)).status, 200);
-    setNow(new Date(pickup.getTime() + 60_000).toISOString());
+    setNow(new Date(pickup.getTime() + 10 * 60_000).toISOString());
     const mariam = ids.user(PHONES.mariam);
     const ahmed = ids.user(PHONES.ahmed);
     assert.equal((await as(api, t.mahmoud).post(`/driver/rides/${ride.id}/passengers/${ahmed}/no-show`)).status, 200);

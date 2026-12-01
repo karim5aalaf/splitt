@@ -74,14 +74,23 @@ On **Book**:
 - **Paying:** cash to the driver, or from the **Splitt wallet**. The wallet is topped up in the app (test mode for now; a real payment gateway is still to be connected). The share is reserved when the ride is confirmed and paid when the trip is completed.
 - **Splitt's income:** a fixed **EGP 5 per completed ride**, paid by the driver. Passengers pay no service fee.
 
-## 6. When someone doesn't come (current rules)
+## 6. Lateness, no-shows and strikes
 
-- **A passenger doesn't come:** the driver marks them as no-show. The passenger who came chooses within 10 minutes: **travel alone and pay the full fare**, or **cancel at no cost**.
-  - The first no-show is a warning.
-  - From the second no-show, the absent passenger is charged their half, which goes to the driver.
-- **The driver doesn't come:** 60 minutes after pickup with no arrival, the ride is cancelled and all money is returned.
+**A passenger is late**
+- Waiting starts at the later of the driver's arrival and the passenger's pickup time.
+- 5 minutes are free. Minutes 6 to 10 cost EGP 2.50 each, paid to the driver (at most EGP 12.50).
+- From minute 10 the driver may mark a no-show (after calling). The passenger sees a live countdown.
+- If one passenger doesn't come, the other chooses: travel alone and pay the full fare (plus their own extras), or cancel at no cost.
 
-*(Phase 5 replaces these with the new lateness rules below.)*
+**The driver is late**
+- 10 minutes after each pickup time are free. After that, each waiting passenger receives EGP 2.50 per minute (up to EGP 50) in their Splitt wallet, paid by the driver.
+- From 15 minutes late (before the first pickup), the passengers can cancel free. This counts as a driver no-show.
+- A driver who never arrives is cancelled automatically 60 minutes after pickup (driver no-show). Nobody pays.
+
+**Strikes (counted over the last 90 days)**
+- Drivers: a no-show, or withdrawing within 2 hours of pickup. Passengers: a no-show.
+- 1st: warning. 2nd: fine (drivers EGP 50, shared by the passengers they let down; passengers pay their half of the fare). 3rd: account suspended until an admin reviews it.
+- Admin → Verification → **Strikes**: waive a strike for a genuine emergency (its fine is refunded) and reactivate an account.
 
 ## 7. Safety and trust
 
@@ -120,8 +129,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 2 | Nearby destinations (within 3 km) with two drop-offs; the second passenger pays the distance beyond the first free km | ✅ Done and on GitHub |
 | 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | ✅ Done and on GitHub |
 | 4 | Driver trip stop by stop | ✅ Done and on GitHub |
-| 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | In progress |
-| 6 | Round trip and weekly plan with the same partner | Planned |
+| 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | ✅ Done and on GitHub |
+| 6 | Round trip and weekly plan with the same partner | In progress |
 | 7 | Import many more meeting points for all areas | Planned |
 | 8 | Updated legal texts, Arabic, test checklist, final checks | Planned |
 

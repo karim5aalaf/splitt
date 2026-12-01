@@ -3,6 +3,7 @@ import React from 'react';
 import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
 import { MyPickupCard } from '../../../components/pickup';
+import { PassengerLateness } from '../../../components/lateness';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
 import { api, ApiError, errorMessage } from '../../../lib/api';
 import { cairoTime, egp, prettyDate } from '../../../lib/format';
@@ -73,10 +74,12 @@ export default function PassengerRide() {
         // Two pickups: tell the second passenger where the driver is.
         const mine = me ? ride.pickups.find((p) => p.passengerIds.includes(me.passengerId)) : undefined;
         if (!mine || me?.boardStatus !== 'pending' || !['driver_arrived', 'in_progress'].includes(ride.status)) return null;
-        return mine.arrivedAt
-          ? <Banner tone="good" title={t('Your driver is here')}>{t('Please go to the car now.')}</Banner>
-          : <Banner tone="info" title={t('Your driver is on the way')}>{t('The driver is collecting your partner first, then comes to you. Be ready by {time}.', { time: cairoTime(ride.passengerArriveBy) })}</Banner>;
+        if (mine.arrivedAt || Date.now() > Date.parse(mine.at)) return null; // the live lateness banner takes over
+        return (
+          <Banner tone="info" title={t('Your driver is on the way')}>{t('The driver is collecting your partner first, then comes to you. Be ready by {time}.', { time: cairoTime(ride.passengerArriveBy) })}</Banner>
+        );
       })()}
+      <PassengerLateness ride={ride} onChanged={reload} />
       {me?.boardStatus === 'no_show' ? (
         me.noShowFee > 0
           ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the checkpoint. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
@@ -87,7 +90,7 @@ export default function PassengerRide() {
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
       <MyPickupCard ride={ride} onChanged={reload} />
       <SafetyActions ride={ride} viewer="passenger" />
-      {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} /> : null}
+      {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} lateFee={ride.mySeat.lateFee} lateComp={ride.mySeat.driverLateComp} /> : null}
       <SeatMap seating={ride.seating} />
       <PeopleCard ride={ride} viewer="passenger" />
       <Timeline ride={ride} />

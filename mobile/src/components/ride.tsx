@@ -9,10 +9,10 @@ import { MiniMap, openInMaps } from './MiniMap';
 import { Badge, Button, Card, colors, confirm, Field, H2, InfoRow, Muted, notifyUser, Row, SectionTitle, Stars } from './ui';
 
 /** Same numbers on both sides: the passenger view shows the share, the driver view shows the net. */
-export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0 }: {
-  fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number; homeFare?: number;
+export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, lateFee = 0, lateComp = 0 }: {
+  fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number; homeFare?: number; lateFee?: number; lateComp?: number;
 }) {
-  const share = myShare ?? fare.myShare ?? fare.perPassenger;
+  const share = (myShare ?? fare.myShare ?? fare.perPassenger) - lateFee;
   const myExtra = fare.myExtra ?? 0;
   // Travelling alone after a no-show: the whole shared fare plus your own extras.
   const solo = share - myExtra >= (fare.sharedTotal ?? fare.total);
@@ -24,7 +24,7 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0 }: {
       {mode === 'passenger' ? (
         <>
           <View style={st.bigRow}>
-            <Text style={st.big}>{egp(share)}</Text>
+            <Text style={st.big}>{egp(share + lateFee)}</Text>
             <Muted>{solo ? t('full fare — travelling alone') : myExtra ? t('half the fare + your extra') : t('your 50% share')}</Muted>
           </View>
           {myExtra && !solo ? (
@@ -34,6 +34,8 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0 }: {
               {dropoffExtra ? <InfoRow label={t('Your extra drop-off distance')} value={egp(dropoffExtra)} /> : null}
             </>
           ) : null}
+          {lateFee ? <InfoRow label={t('Late fee (to the driver)')} value={egp(lateFee)} /> : null}
+          {lateComp ? <InfoRow label={t('Paid to you: driver was late')} value={`+ ${egp(lateComp)}`} /> : null}
           <InfoRow label={t('Total ride fare')} value={egp(fare.total)} />
           <InfoRow label={t('Split between')} value={solo ? t('Only you (your partner did not come)') : t('2 passengers')} />
           <InfoRow label={t('Service fee for you')} value={egp(fare.passengerServiceFee)} />

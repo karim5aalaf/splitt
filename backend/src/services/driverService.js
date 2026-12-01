@@ -12,6 +12,7 @@ import { runExpiry } from './expiryService.js';
 import { rideView } from './views.js';
 import { balanceOf, settleRide } from './walletService.js';
 import * as noShow from './noShowService.js';
+import { addStrike, payDriverLateness } from './reliabilityService.js';
 
 const ts = () => now().toISOString();
 const ACTIVE = ['driver_assigned', 'driver_arrived', 'in_progress'];
@@ -143,6 +144,8 @@ export function withdrawRide(user, id, raw = {}) {
     run('INSERT OR IGNORE INTO driver_ride_rejections (ride_id, driver_id, reason, created_at) VALUES (?, ?, ?, ?)',
       ride.id, user.id, reason ?? 'withdrew', ts());
     logEvent(ride.id, user.id, 'driver_withdrew', reason ?? null);
+    // Withdrawing within 2 hours of pickup counts as a strike.
+    if (now() >= addMinutes(new Date(ride.departure_at), -config.strikes.lateWithdrawMinutes)) addStrike(user.id, ride.id, 'late_withdraw');
     for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) notify(pid, 'driver_rejected', { withdrew: true }, { rideId: ride.id });
   });
   runExpiry(); // if it is already past the acceptance deadline the ride expires immediately
@@ -222,6 +225,7 @@ export function arriveAtStop(user, id, order) {
       assertNoSoloPending(ride, seats);
       if (ride.status === 'driver_arrived') run("UPDATE shared_rides SET status = 'in_progress', started_at = ? WHERE id = ?", ts(), ride.id);
     }
+    payDriverLateness(ride, stop.seats); // after 10 free minutes, EGP 2.50 per minute to each waiting passenger
     for (const s of stop.seats) {
       run('UPDATE ride_seats SET pickup_arrived_at = ? WHERE ride_id = ? AND passenger_id = ?', ts(), ride.id, s.passenger_id);
       if (s.board_status !== 'pending') continue;

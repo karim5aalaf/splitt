@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { openInMaps } from '../../../components/MiniMap';
+import { DriverLateWarning, useNoShowAllowed, WaitingTimer } from '../../../components/lateness';
 import { PickupStopsCard } from '../../../components/pickup';
 import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
@@ -38,6 +39,7 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
         <Text style={st.title}>{stopTitle}</Text>
         {stop.kind === 'home' && stop.name ? <Muted>{stop.name}</Muted> : null}
         <Muted>{t('Pickup at {time}', { time: cairoTime(stop.at) })} · {stop.passengerIds.map(nameOf).join(', ')}</Muted>
+        <View style={{ marginTop: 8 }}><DriverLateWarning pickupAt={stop.at} first={stop.order === ride.pickups[0]?.order} /></View>
         {stop.lat != null && stop.lng != null ? (
           <Button small variant="secondary" style={{ marginTop: 10 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(stop.lat!, stop.lng!, stopTitle)} />
         ) : null}
@@ -63,18 +65,7 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
         <Text style={st.title}>{t('Who got in?')}</Text>
         {(step.passengerIds ?? []).map((pid) => {
           const p = ride.seating.find((x) => x.passengerId === pid)!;
-          return (
-            <Row key={pid} style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: '700', color: colors.text, fontSize: 16 }}>{p.name}</Text>
-                <Muted>{seatLabel(p.seat)} · {p.paymentMethod === 'wallet' ? t('Pays in app') : t('Pays cash {amount}', { amount: egp(p.fareShare) })}</Muted>
-              </View>
-              <Row>
-                <Button small variant="ghost" title={t('No-show')} onPress={() => mark(pid, 'no-show')} />
-                <Button small title={t('Boarded')} onPress={() => mark(pid, 'board')} />
-              </Row>
-            </Row>
-          );
+          return <PassengerRow key={pid} p={p} arrivedAt={stop.arrivedAt} pickupAt={p.pickupAt} onMark={(o) => mark(pid, o)} />;
         })}
         {p2Note(ride)}
       </Card>
@@ -119,6 +110,28 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
         if (await confirm(t('Complete trip'), t('Cash passengers pay you their share now. In-app payments and the fixed fee are settled automatically.'), t('Confirm'))) await post('complete');
       }} />
     </Card>
+  );
+}
+
+/** One passenger at the pickup: live waiting time; No-show unlocks after 10 minutes of waiting. */
+function PassengerRow({ p, arrivedAt, pickupAt, onMark }: {
+  p: Ride['seating'][number]; arrivedAt: string | null; pickupAt: string; onMark: (o: 'board' | 'no-show') => void;
+}) {
+  const canNoShow = useNoShowAllowed(arrivedAt, pickupAt);
+  return (
+    <View style={{ paddingVertical: 8 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '700', color: colors.text, fontSize: 16 }}>{p.name}</Text>
+          <Muted>{seatLabel(p.seat)} · {p.paymentMethod === 'wallet' ? t('Pays in app') : t('Pays cash {amount}', { amount: egp(p.fareShare) })}</Muted>
+        </View>
+        <Row>
+          <Button small variant="ghost" disabled={!canNoShow} title={t('No-show')} onPress={() => onMark('no-show')} />
+          <Button small title={t('Boarded')} onPress={() => onMark('board')} />
+        </Row>
+      </Row>
+      <WaitingTimer arrivedAt={arrivedAt} pickupAt={pickupAt} />
+    </View>
   );
 }
 

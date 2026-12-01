@@ -104,7 +104,11 @@ const MIGRATIONS = [
   ['shared_rides', 'pickup_changed_at', 'TEXT'],
   ['shared_rides', 'after_first_drop_min', 'INTEGER NOT NULL DEFAULT 0'],
   // Stop-by-stop trip: when the driver reached each passenger's pickup.
-  ['ride_seats', 'pickup_arrived_at', 'TEXT'], // second drop-off leg + stop, kept when pickups change
+  ['ride_seats', 'pickup_arrived_at', 'TEXT'],
+  // Lateness: the passenger's late fee (part of fare_share, to the driver) and the driver's lateness pay to the passenger.
+  ['ride_seats', 'boarded_at', 'TEXT'],
+  ['ride_seats', 'late_fee', 'INTEGER NOT NULL DEFAULT 0'],
+  ['ride_seats', 'driver_late_comp', 'INTEGER NOT NULL DEFAULT 0'], // second drop-off leg + stop, kept when pickups change
 ];
 
 function migrate(d) {

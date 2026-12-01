@@ -241,8 +241,11 @@ describe('no-shows (owner rule: present passenger pays full fare or trip is canc
     setNow(`${TOMORROW}T10:00:00Z`);
     const r2 = await pair({ travelDate: DAY2 });
     assert.equal((await drv(`${r2.id}/accept`)).status, 200);
-    setNow(`${DAY2}T07:05:00Z`);
+    // Arrive on time; a no-show can be marked after 10 minutes of waiting from the pickup time.
+    const pick2 = new Date(sql.one('SELECT departure_at FROM shared_rides WHERE id = ?', r2.id).departure_at);
+    setNow(new Date(pick2.getTime() - 5 * 60_000).toISOString());
     await drv(`${r2.id}/arrive`);
+    setNow(new Date(pick2.getTime() + 10 * 60_000).toISOString());
     await markNoShow(r2.id, PHONES.mariam);
     const share = r2.fare.perPassenger * 100;
     assert.equal(balance(PHONES.mariam), -share, 'charged half the fare');

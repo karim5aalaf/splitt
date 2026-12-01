@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { driverNoShow } from './reliabilityService.js';
 import { all, run, tx } from '../db/index.js';
 import { matchingDeadline } from '../domain/bookingRules.js';
 import { addDays, addMinutes, cairoDate, now } from '../lib/clock.js';
@@ -67,15 +68,7 @@ export function runExpiry() {
     const late = addMinutes(at, -config.driverNoShowMinutes).toISOString();
     const driverNoShows = all("SELECT * FROM shared_rides WHERE status = 'driver_assigned' AND departure_at <= ?", late);
     for (const ride of driverNoShows) {
-      run("UPDATE shared_rides SET status = 'cancelled', status_reason = 'driver_no_show', cancelled_at = ? WHERE id = ?", stamp, ride.id);
-      voidRide(ride.id);
-      run("UPDATE ride_requests SET status = 'cancelled', status_reason = 'driver_no_show', updated_at = ? WHERE id IN (?, ?)",
-        stamp, ride.request_a_id, ride.request_b_id);
-      logEvent(ride.id, ride.driver_id, 'driver_no_show');
-      for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) {
-        notify(pid, 'driver_no_show', { date: ride.travel_date, time: ride.arrival_time }, { rideId: ride.id });
-      }
-      notify(ride.driver_id, 'driver_no_show', { forDriver: true, date: ride.travel_date, time: ride.arrival_time }, { rideId: ride.id });
+      driverNoShow(ride); // cancel, refund, strike (and fine from the 2nd)
     }
     result.driverNoShows = driverNoShows.length;
   });

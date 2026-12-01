@@ -79,7 +79,7 @@ describe('driver trip, stop by stop', () => {
     const mariam = ids.user(PHONES.mariam);
     await drv(ride.id, 'stops/1/arrive');
     const ahmedPickup = new Date(sql.one('SELECT pickup_at FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', ride.id, ahmed).pickup_at);
-    setNow(new Date(ahmedPickup.getTime() + 60_000).toISOString());
+    setNow(new Date(ahmedPickup.getTime() + 10 * 60_000).toISOString());
     assert.equal((await drv(ride.id, `passengers/${ahmed}/no-show`)).status, 200);
     assert.equal(notes(PHONES.mariam, 'partner_no_show_choice'), 1);
     assert.deepEqual((await view(ride.id)).nextStep, { action: 'wait' });

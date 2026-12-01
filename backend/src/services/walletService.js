@@ -142,6 +142,12 @@ export function settleRide(ride, seats) {
   return { feeFromWallet };
 }
 
+const REFERENCE_LABELS = {
+  'reservation updated': 'Reservation updated', 'driver bonus': 'Splitt bonus', 'late fee': 'Late fee',
+  'driver late: paid to you': 'Driver lateness pay', 'late arrival paid to passenger': 'Late arrival paid to passenger',
+  'strike fine': 'Strike fine', 'driver no-show: paid to you': 'Driver no-show compensation', 'strike fine refunded': 'Fine refunded',
+};
+
 const KIND_LABELS = {
   topup: 'Top-up', hold: 'Ride share reserved', release: 'Reservation released', capture: 'Ride paid',
   no_show_charge: 'No-show charge', ride_earning: 'Ride earnings', platform_fee: 'Splitt fee', payout: 'Payout', adjustment: 'Adjustment',
@@ -156,7 +162,7 @@ export function walletView(user) {
     provider: config.paymentProvider,
     sandbox: config.paymentProvider === 'sandbox',
     transactions: tx.filter((t) => t.amount !== 0 || t.kind === 'capture').map((t) => ({
-      id: t.id, kind: t.kind, label: t.reference === HOLD_CHANGE ? 'Reservation updated' : t.reference === 'driver bonus' ? 'Splitt bonus' : KIND_LABELS[t.kind], amount: toEgp(t.amount), rideId: t.ride_id, createdAt: t.created_at,
+      id: t.id, kind: t.kind, label: REFERENCE_LABELS[t.reference] ?? KIND_LABELS[t.kind], amount: toEgp(t.amount), rideId: t.ride_id, createdAt: t.created_at,
     })),
   };
 }

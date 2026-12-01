@@ -54,6 +54,11 @@ export interface Meta {
   /** Home pickup pricing (EGP): extra km × perKm, rounded up to roundTo, at least minimum. */
   homePickup?: { minimum: number; roundTo: number; perKm: number; switchLockMinutes: number };
   nearbyDestinationKm?: number;
+  /** Demo server: trip steps are allowed at any time. */
+  demoMode?: boolean;
+  /** Lateness rules (minutes, EGP) for the live timers. */
+  lateness?: { passengerFreeMinutes: number; passengerNoShowMinutes: number; perMinute: number; driverFreeMinutes: number;
+    driverCancelMinutes: number; driverNoShowFine: number; strikeWindowDays: number };
   dropoffFreeKm?: number;
   today: string;
   /** Dates with at least one bookable arrival slot (12 hours to 7 days ahead). */
@@ -232,7 +237,7 @@ export interface Ride {
   soloStatus: 'pending' | 'accepted' | 'declined' | null;
   soloDeadline: string | null;
   seating: {
-    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; extraFare: number; homeFare: number; pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string;
+    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; extraFare: number; homeFare: number; lateFee: number; driverLateComp: number; pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string;
     destinationId: number; dropoffOrder: number; paymentStatus: string;
     paymentMethod: PaymentMethod; boardStatus: 'pending' | 'boarded' | 'no_show'; noShowFee: number; reputation: Reputation; phone?: string; isMe: boolean;
   }[];
@@ -240,7 +245,10 @@ export interface Ride {
   timeline: { event: string; detail: string | null; at: string }[];
   myRatings: { rateeId: number; stars: number }[];
   mySeat?: { seat: 'front' | 'rear'; fareShare: number; paymentMethod: PaymentMethod; boardStatus: string;
-    pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string; homeFare: number; dropoffFare: number; homeAddress: string | null };
+    pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string; homeFare: number; dropoffFare: number; homeAddress: string | null;
+    lateFee: number; driverLateComp: number };
+  /** Passenger: the driver is 15+ minutes late to the first pickup, so cancelling is free. */
+  driverLateCancel?: boolean;
   acceptBy?: string;
   timeConflict?: boolean;
 }

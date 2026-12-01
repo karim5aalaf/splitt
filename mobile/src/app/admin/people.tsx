@@ -2,12 +2,56 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge, Button, Card, Chips, colors, confirm, Empty, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../components/ui';
 import { api, errorMessage, openDocument } from '../../lib/api';
-import { DOC_LABELS, egp, genderLabel, reputationText } from '../../lib/format';
+import { cairoDateTime, DOC_LABELS, egp, genderLabel, reputationText } from '../../lib/format';
 import { t, listSep } from '../../lib/i18n';
 import { useLoader } from '../../lib/session';
 import type { Profile } from '../../lib/types';
 
-type Filter = 'pending' | 'approved' | 'rejected';
+type Filter = 'pending' | 'approved' | 'rejected' | 'strikes';
+
+interface Strike {
+  id: number; userId: number; name: string; role: 'driver' | 'passenger'; userActive: boolean; rideId: number | null;
+  reason: 'driver_no_show' | 'late_withdraw' | 'passenger_no_show'; consequence: 'warning' | 'fine' | 'suspended';
+  fine: number; createdAt: string; waivedAt: string | null; waiveNote: string | null;
+}
+const REASONS: Record<Strike['reason'], string> = {
+  driver_no_show: 'Driver did not come', late_withdraw: 'Driver withdrew within 2 hours', passenger_no_show: 'Passenger did not come',
+};
+const CONSEQUENCES: Record<Strike['consequence'], string> = { warning: 'Warning', fine: 'Fine', suspended: 'Suspended' };
+
+/** Strikes in the last 90 days: waive one (genuine emergency) or reactivate a suspended account. */
+function Strikes() {
+  const { data, error, loading, reload } = useLoader(() => api.get<Strike[]>('/admin/strikes'));
+  const [note, setNote] = useState('');
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data && loading) return <Loading />;
+  if (!data?.length) return <Empty icon="shield" title={t('No strikes in the last 90 days')} />;
+  return (
+    <>
+      <Muted>{t('1st strike: warning · 2nd: fine · 3rd: account suspended until you review it. Waive a strike for a genuine emergency; its fine is refunded.')}</Muted>
+      <Field label={t('Note for a waiver (optional)')} value={note} onChangeText={setNote} />
+      {data.map((s) => (
+        <Card key={s.id}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{s.name}</Text>
+            <Badge label={s.waivedAt ? t('Waived') : t(CONSEQUENCES[s.consequence])} tone={s.waivedAt ? 'neutral' : s.consequence === 'warning' ? 'warn' : 'bad'} />
+          </Row>
+          <Muted>{t(REASONS[s.reason])}{s.rideId ? ` · ${t('Ride #{id}', { id: s.rideId })}` : ''} · {cairoDateTime(s.createdAt)}</Muted>
+          {s.fine ? <InfoRow label={t('Fine')} value={egp(s.fine)} /> : null}
+          {s.waiveNote ? <Muted>{t('Note: {n}', { n: s.waiveNote })}</Muted> : null}
+          <Row style={{ marginTop: 6 }}>
+            {!s.waivedAt ? <Button small variant="secondary" title={t('Waive')} onPress={async () => {
+              try { await api.post(`/admin/strikes/${s.id}/waive`, { note: note.trim() || undefined }); setNote(''); reload(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
+            }} /> : null}
+            {!s.userActive ? <Button small title={t('Reactivate account')} onPress={async () => {
+              try { await api.post(`/admin/users/${s.userId}/active`, { active: true }); reload(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
+            }} /> : null}
+          </Row>
+        </Card>
+      ))}
+    </>
+  );
+}
 
 function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
   const [note, setNote] = useState('');
@@ -74,15 +118,20 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
 
 export default function AdminPeople() {
   const [filter, setFilter] = useState<Filter>('pending');
-  const { data, error, loading, reload } = useLoader(() => api.get<Profile[]>('/admin/users', { status: filter }), [filter]);
-  const label = { pending: t('Pending'), approved: t('Approved'), rejected: t('Rejected') };
+  const { data, error, loading, reload } = useLoader(
+    () => (filter === 'strikes' ? Promise.resolve([] as Profile[]) : api.get<Profile[]>('/admin/users', { status: filter })), [filter]);
+  const label = { pending: t('Pending'), approved: t('Approved'), rejected: t('Rejected'), strikes: t('Strikes') };
   return (
     <Screen refreshing={loading} onRefresh={reload}>
-      <Chips value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected'] as const).map((v) => ({ value: v, label: label[v] }))} />
-      {error ? <ErrorState message={error} onRetry={reload} /> : null}
-      {!data && loading ? <Loading /> : null}
-      {data && data.length === 0 ? <Empty icon="users" title={t('No accounts here')} /> : null}
-      {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
+      <Chips value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected', 'strikes'] as const).map((v) => ({ value: v, label: label[v] }))} />
+      {filter === 'strikes' ? <Strikes /> : (
+        <>
+          {error ? <ErrorState message={error} onRetry={reload} /> : null}
+          {!data && loading ? <Loading /> : null}
+          {data && data.length === 0 ? <Empty icon="users" title={t('No accounts here')} /> : null}
+          {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
+        </>
+      )}
     </Screen>
   );
 }
