@@ -45,7 +45,7 @@ export interface Partnership {
 
 export interface Wallet {
   currency: 'EGP'; balance: number; paymentMethod: PaymentMethod; provider: string; sandbox: boolean;
-  transactions: { id: number; kind: string; label: string; amount: number; rideId: number | null; createdAt: string }[];
+  transactions: { id: number; kind: string; label: string; amount: number; rideId: number | null; createdAt: string; paidFromReservation?: number }[];
 }
 
 export interface SharedTrip {

@@ -32,6 +32,7 @@ import { reportError } from './lib/alerts.js';
 import { decrypt, encrypt, sniffType } from './lib/fileCrypto.js';
 import { SAMPLE_DOC_NAMES, samplePdf } from './lib/sampleDocument.js';
 import { createLimiter, resetAllLimiters } from './lib/rateLimit.js';
+import { localizePlaces, seedPlaceNames } from './services/placeNames.js';
 
 // ---------- middleware ----------
 function authenticate(req, _res, next) {
@@ -112,6 +113,18 @@ export function createApp() {
   // Websites allowed to call the API come from CORS_ORIGINS (phone apps send no Origin header).
   app.use(cors(config.corsOrigins.length ? { origin: config.corsOrigins } : {}));
   app.use(express.json({ limit: '1mb' }));
+  seedPlaceNames();
+  // Place names in Arabic for people using the app in Arabic (account language, or the app's
+  // language before sign-in). Admin screens keep the English originals they edit.
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/admin')) return next();
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      const lang = req.user?.language ?? (String(req.headers['accept-language'] ?? '').startsWith('ar') ? 'ar' : 'en');
+      return json(res.statusCode < 400 ? localizePlaces(body, lang) : body);
+    };
+    next();
+  });
 
   // ---------- public ----------
   app.get('/health', (_req, res) => {

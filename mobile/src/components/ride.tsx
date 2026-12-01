@@ -118,7 +118,7 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
       ) : (
         <InfoRow label={t('Driver arrival required by')} value={cairoTime(ride.checkpointArrivalAt)} strong />
       )}
-      <InfoRow label={t('Pickup')} value={prettyTime(ride.pickupTime)} strong />
+      <InfoRow label={t('Pickup time')} value={prettyTime(ride.pickupTime)} strong />
       <InfoRow label={t('Arrive by')} value={prettyTime(ride.arrivalTime)} />
       {c.lat != null && c.lng != null ? (
         <Button small variant="secondary" style={{ marginTop: 8 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(c.lat!, c.lng!, c.name)} />

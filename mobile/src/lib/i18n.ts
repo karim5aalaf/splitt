@@ -15,7 +15,10 @@ export const locale = () => (current === 'ar' ? 'ar-EG' : 'en-GB');
 
 export function t(text: string, params?: Record<string, string | number>): string {
   let out = current === 'ar' ? AR[text] ?? text : text;
-  if (params) for (const [k, v] of Object.entries(params)) out = out.split(`{${k}}`).join(String(v));
+  // Numbers (ride numbers, counts) are written with Arabic digits in Arabic.
+  const show = (v: string | number) => (typeof v === 'number' && current === 'ar'
+    ? v.toLocaleString('ar-EG', { useGrouping: false, maximumFractionDigits: 2 }) : String(v));
+  if (params) for (const [k, v] of Object.entries(params)) out = out.split(`{${k}}`).join(show(v));
   return out;
 }
 

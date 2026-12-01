@@ -5,6 +5,7 @@ import { haversineKm } from '../lib/geo.js';
 import { AppError, badRequest, conflict } from '../lib/errors.js';
 import { nearestArea } from './geoService.js';
 import { autocomplete, mapsEnabled, mapsProvider, placeDetails } from './googleMaps.js';
+import { englishNamesMatching } from './placeNames.js';
 
 /**
  * "Where to?" / "Where from?" search, the way ride apps do it:
@@ -39,9 +40,11 @@ export async function searchPlaces(user, raw) {
   const q = searchSchema.parse(raw);
   rateLimit(user.id);
   const needle = q.q.toLowerCase();
+  const arabicHits = new Set(englishNamesMatching(q.q.trim())); // names typed in Arabic
+  const hit = (name) => name.toLowerCase().includes(needle) || arabicHits.has(name);
   const local = q.purpose === 'destination'
-    ? all('SELECT * FROM destinations WHERE is_active = 1 AND is_featured = 1').filter((d) => d.name.toLowerCase().includes(needle)).slice(0, 4).map(destView)
-    : all('SELECT * FROM areas WHERE is_active = 1').filter((a) => a.name.toLowerCase().includes(needle)).slice(0, 3)
+    ? all('SELECT * FROM destinations WHERE is_active = 1 AND is_featured = 1').filter((d) => hit(d.name)).slice(0, 4).map(destView)
+    : all('SELECT * FROM areas WHERE is_active = 1').filter((a) => hit(a.name)).slice(0, 3)
       .map((a) => ({ title: a.name, subtitle: a.governorate, lat: a.center_lat, lng: a.center_lng, areaId: a.id, source: 'splitt' }));
   if (!mapsEnabled()) return { provider: 'offline', results: local };
   try {

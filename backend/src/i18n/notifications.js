@@ -40,7 +40,7 @@ const SKIP_REASONS = {
   NOT_VERIFIED: { en: 'your account is not verified', ar: 'حسابك غير موثق' },
   OUTSTANDING_BALANCE: { en: 'you have an unpaid balance', ar: 'عليك رصيد مستحق غير مدفوع' },
   LEGAL_ACCEPTANCE_REQUIRED: { en: 'you need to accept the updated Terms first', ar: 'يجب أن توافق على الشروط المحدثة أولًا' },
-  TOO_SOON: { en: 'it is less than 12 hours away', ar: 'متبقٍ عليها أقل من 12 ساعة' },
+  TOO_SOON: { en: 'it is less than 12 hours away', ar: 'متبقٍ عليها أقل من ١٢ ساعة' },
 };
 
 /** type → { en(p), ar(p) } returning { title, body } */

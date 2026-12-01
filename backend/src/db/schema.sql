@@ -377,3 +377,9 @@ CREATE TABLE IF NOT EXISTS partnerships (
   ended_at        TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_partnerships_users ON partnerships (passenger_a_id, passenger_b_id, status);
+
+-- Arabic for place texts (names, landmarks, addresses), keyed by the English text.
+CREATE TABLE IF NOT EXISTS place_names (
+  en  TEXT PRIMARY KEY,
+  ar  TEXT NOT NULL
+);

@@ -86,7 +86,7 @@ export function MyPickupCard({ ride, onChanged }: { ride: Ride; onChanged: () =>
       ) : null}
       {place.lat != null && place.lng != null ? <MiniMap lat={place.lat} lng={place.lng} label={place.name} /> : null}
       <InfoRow label={atHome ? t('Be ready by') : t('Be there by')} value={cairoTime(ride.passengerArriveBy)} strong />
-      <InfoRow label={t('Pickup')} value={prettyTime(ride.pickupTime)} strong />
+      <InfoRow label={t('Pickup time')} value={prettyTime(ride.pickupTime)} strong />
       <InfoRow label={t('Arrive by')} value={prettyTime(ride.arrivalTime)} />
       {atHome ? <InfoRow label={t('Home pickup charge')} value={egp(me.homeFare)} /> : null}
       {twoStops ? (

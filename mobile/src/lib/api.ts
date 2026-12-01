@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { errorText } from './i18n';
+import { errorText, getLang } from './i18n';
 
 /**
  * API base URL. Override with EXPO_PUBLIC_API_URL. Otherwise:
@@ -78,7 +78,8 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
     ? '?' + Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')
         .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')
     : '';
-  const headers: Record<string, string> = {};
+  // The app's language: place names come back in Arabic for Arabic users (also before sign-in).
+  const headers: Record<string, string> = { 'Accept-Language': getLang() };
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;

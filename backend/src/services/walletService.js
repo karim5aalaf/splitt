@@ -164,6 +164,9 @@ export function walletView(user) {
     sandbox: config.paymentProvider === 'sandbox',
     transactions: tx.filter((t) => t.amount !== 0 || t.kind === 'capture').map((t) => ({
       id: t.id, kind: t.kind, label: REFERENCE_LABELS[t.reference] ?? KIND_LABELS[t.kind], amount: toEgp(t.amount), rideId: t.ride_id, createdAt: t.created_at,
+      // A ride paid from the wallet moves no money (it was reserved at booking): show what the reservation paid.
+      ...(t.kind === 'capture' && t.ride_id ? { paidFromReservation: toEgp(-(one(
+        'SELECT COALESCE(SUM(amount), 0) AS n FROM wallet_transactions WHERE user_id = ? AND ride_id = ? AND id < ?', user.id, t.ride_id, t.id).n)) } : {}),
     })),
   };
 }

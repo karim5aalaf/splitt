@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
 import { colors, TabIcon } from './ui';
 import type { IconName } from './Icon';
-import { t } from '../lib/i18n';
+import { locale, t } from '../lib/i18n';
 import { LegalUpdateScreen } from './legal';
 import { useSession } from '../lib/session';
 import type { Role } from '../lib/types';
@@ -68,7 +68,7 @@ export function RoleTabs({ role, tabs, guard }: { role: Role; tabs: TabDef[]; gu
           options={{
             title: t(tab.title),
             tabBarIcon: ({ color, focused }) => <TabIcon name={tab.icon} color={color} focused={focused} />,
-            tabBarBadge: tab.badge === 'unread' && unread > 0 ? unread : undefined,
+            tabBarBadge: tab.badge === 'unread' && unread > 0 ? unread.toLocaleString(locale()) : undefined,
           }}
         />
       ))}

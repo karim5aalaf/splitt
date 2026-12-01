@@ -71,8 +71,11 @@ export default function WalletScreen() {
         <Card key={x.id}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '700', color: colors.text, flex: 1 }}>{t(x.label)}</Text>
-            <Text style={{ fontWeight: '800', color: x.amount < 0 ? colors.danger : colors.good }}>{x.amount > 0 ? '+' : ''}{egp(x.amount)}</Text>
+            {x.paidFromReservation != null
+              ? <Text style={{ fontWeight: '800', color: colors.muted }}>{egp(x.paidFromReservation)}</Text>
+              : <Text style={{ fontWeight: '800', color: x.amount < 0 ? colors.danger : colors.good }}>{x.amount > 0 ? '+' : ''}{egp(x.amount)}</Text>}
           </Row>
+          {x.paidFromReservation != null ? <Muted>{t('Paid from the amount reserved when you were matched; your balance does not change.')}</Muted> : null}
           <InfoRow label={cairoDateTime(x.createdAt)} value={x.rideId ? t('Ride #{id}', { id: x.rideId }) : ''} />
         </Card>
       ))}

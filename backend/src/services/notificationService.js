@@ -3,6 +3,7 @@ import { all, one, run } from '../db/index.js';
 import { render } from '../i18n/notifications.js';
 import { now } from '../lib/clock.js';
 import { reportError } from '../lib/alerts.js';
+import { localizeParams } from './placeNames.js';
 
 /**
  * Sends an in-app notification rendered in the recipient's language (see i18n/notifications.js
@@ -10,7 +11,7 @@ import { reportError } from '../lib/alerts.js';
  */
 export function notify(userId, type, params = {}, data = {}) {
   const lang = one('SELECT language FROM users WHERE id = ?', userId)?.language ?? 'en';
-  const { title, body } = render(type, lang, params);
+  const { title, body } = render(type, lang, localizeParams(params, lang));
   const info = run(
     'INSERT INTO notifications (user_id, type, title, body, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     userId, type, title, body, JSON.stringify(data), now().toISOString(),
