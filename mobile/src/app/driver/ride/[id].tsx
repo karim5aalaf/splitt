@@ -9,7 +9,7 @@ import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Ti
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
 import { cairoTime, egp, num, prettyDate, seatLabel } from '../../../lib/format';
-import { t } from '../../../lib/i18n';
+import { listSep, t } from '../../../lib/i18n';
 import { useLoader, useSession } from '../../../lib/session';
 import type { Ride } from '../../../lib/types';
 
@@ -87,12 +87,20 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
 
   const drop = step.action === 'dropoff' ? ride.dropoffs.find((d) => d.order === step.stop) : ride.dropoffs[ride.dropoffs.length - 1];
   const who = drop ? drop.passengerIds.filter((pid) => ride.seating.find((x) => x.passengerId === pid)?.boardStatus === 'boarded').map(nameOf).join(', ') : '';
+  // Cash is collected as each passenger gets out: "Collect in cash: EGP 30 from Laila."
+  const cashFrom = (pids: number[]) => {
+    const cash = ride.seating.filter((p) => pids.includes(p.passengerId) && p.boardStatus === 'boarded' && p.paymentMethod !== 'wallet');
+    return cash.length
+      ? t('Collect in cash: {list}.', { list: cash.map((p) => `${egp(p.fareShare)} ${t('from {name}', { name: p.name.split(' ')[0] })}`).join(listSep()) })
+      : '';
+  };
   if (step.action === 'dropoff' && drop) {
     return (
       <Card style={st.next}>
         <Text style={st.kicker}>{t('Drop-off {n} of {total}', { n: num(drop.order), total: num(ride.dropoffs.length) })}</Text>
         <Text style={st.title}>{drop.destination.name}</Text>
         <Muted>{who}</Muted>
+        {cashFrom(drop.passengerIds) ? <Muted style={{ marginTop: 4, color: colors.text, fontWeight: '700' }}>{cashFrom(drop.passengerIds)}</Muted> : null}
         <Button small variant="secondary" style={{ marginTop: 10 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(drop.destination.lat, drop.destination.lng, drop.destination.name)} />
         <Gap h={10} />
         <Button title={t('Dropped off')} onPress={() => post(`dropoffs/${drop.order}/done`)} />
@@ -108,7 +116,10 @@ function NextStepCard({ ride, onChanged }: { ride: Ride; onChanged: () => void }
       {drop ? <Button small variant="secondary" style={{ marginTop: 10 }} title={t('Directions in Google Maps')} onPress={() => openInMaps(drop.destination.lat, drop.destination.lng, drop.destination.name)} /> : null}
       <Gap h={10} />
       <Button title={t('Complete trip')} onPress={async () => {
-        if (await confirm(t('Complete trip'), t('Cash passengers pay you their share now. In-app payments and the fixed fee are settled automatically.'), t('Confirm'))) await post('complete');
+        // Cash from whoever is still in the car (anyone dropped off earlier paid at their stop).
+        const stillIn = ride.dropoffs.filter((d) => !d.droppedAt).flatMap((d) => d.passengerIds);
+        const collect = cashFrom(ride.dropoffs.length ? stillIn : ride.seating.map((p) => p.passengerId)) || t('Paid in the app. Nothing to collect in cash.');
+        if (await confirm(t('Complete trip'), `${collect}\n\n${t('In-app payments and the fixed fee are settled automatically.')}`, t('Confirm'))) await post('complete');
       }} />
     </Card>
   );

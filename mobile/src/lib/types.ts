@@ -50,7 +50,8 @@ export interface Wallet {
 
 export interface SharedTrip {
   sharedBy: string; status: RideStatus; travelDate: string; arrivalTime: string; pickupTime: string;
-  checkpoint: { name: string; landmark: string | null; area: string; lat: number; lng: number };
+  pickupMode?: 'checkpoint' | 'home';
+  checkpoint: { name: string; landmark: string | null; area: string; lat: number; lng: number } | null;
   destination: { name: string; lat: number; lng: number };
   driver: { firstName: string; vehicle: string; plateNumber: string } | null;
   timeline: { event: string; at: string }[]; updatedAt: string;
@@ -241,6 +242,8 @@ export interface Ride {
   distanceKm: number;
   estDurationMin: number;
   fare: Fare;
+  /** The viewing passenger has a live trip link. */
+  tripShared?: boolean;
   requiredSeats: { front: number; rear: number };
   womenOnly: boolean;
   soloStatus: 'pending' | 'accepted' | 'declined' | null;

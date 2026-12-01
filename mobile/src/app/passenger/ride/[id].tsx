@@ -89,8 +89,14 @@ export default function PassengerRide() {
       {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
         ? <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner> : null}
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
-      <MyPickupCard ride={ride} onChanged={reload} />
-      <SafetyActions ride={ride} viewer="passenger" />
+      {/* Once you're in the car (or the trip is over) the pickup details are no longer useful. */}
+      {me?.boardStatus === 'boarded' && ride.status === 'in_progress' && ride.dropoffs?.find((d) => d.passengerIds.includes(me.passengerId))?.droppedAt
+        ? <Banner tone="good" title={t('You have arrived')}>{t('You were dropped off at {dest}. The driver is taking your partner on to their stop.', { dest: (ride.myDestination ?? ride.destination).name })}</Banner>
+        : me?.boardStatus === 'boarded' && ride.status === 'in_progress'
+        ? <Banner tone="good" title={t('You are on your way')}>{t('Heading to {dest}. Have a safe trip!', { dest: (ride.myDestination ?? ride.destination).name })}</Banner>
+        : me?.boardStatus === 'boarded' || ride.status === 'completed' ? null
+          : <MyPickupCard ride={ride} onChanged={reload} />}
+      <SafetyActions ride={ride} viewer="passenger" onChanged={reload} />
       {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} lateFee={ride.mySeat.lateFee} lateComp={ride.mySeat.driverLateComp} /> : null}
       <SeatMap seating={ride.seating} />
       <PeopleCard ride={ride} viewer="passenger" />

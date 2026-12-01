@@ -122,7 +122,10 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
 }
 
 export function RideHeader({ ride }: { ride: Ride }) {
-  const s = RIDE_STATUS[ride.status];
+  // With two pickups, "Driver has arrived" is only true for the passenger at that stop; the other is still waiting.
+  const myStop = ride.mySeat ? ride.pickups?.find((p) => p.order === ride.mySeat!.pickupOrder) : null;
+  const s = ride.status === 'driver_arrived' && myStop && !myStop.arrivedAt
+    ? { label: 'Driver on the way', tone: 'info' as const } : RIDE_STATUS[ride.status];
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -189,6 +192,8 @@ const EVENT_LABELS: Record<string, string> = {
   driver_declined: 'A driver declined',
   driver_withdrew: 'Driver withdrew',
   trip_arrive: 'Driver arrived at the meeting point',
+  driver_arrived_stop: 'Driver arrived at a pickup',
+  dropped_off: 'Passenger dropped off',
   passenger_boarded: 'Passenger boarded',
   passenger_no_show: 'Passenger did not show up',
   trip_start: 'Trip started',
@@ -268,7 +273,7 @@ async function approximateLocation(): Promise<{ lat?: number; lng?: number }> {
 }
 
 /** Share-my-trip link (passengers) and SOS (everyone in an active ride). */
-export function SafetyActions({ ride, viewer }: { ride: Ride; viewer: 'passenger' | 'driver' }) {
+export function SafetyActions({ ride, viewer, onChanged }: { ride: Ride; viewer: 'passenger' | 'driver'; onChanged?: () => void }) {
   const active = ['driver_assigned', 'driver_arrived', 'in_progress'].includes(ride.status);
   const shareable = viewer === 'passenger' && !['cancelled', 'expired', 'completed'].includes(ride.status);
   if (!active && !shareable) return null;
@@ -282,6 +287,14 @@ export function SafetyActions({ ride, viewer }: { ride: Ride; viewer: 'passenger
     } else {
       await Share.share({ message });
     }
+    onChanged?.();
+  };
+
+  const stopSharing = async () => {
+    if (!(await confirm(t('Stop sharing?'), t('The trip link will stop working for everyone who has it. You can share a new link at any time.'), t('Stop sharing')))) return;
+    await api.post(`/passenger/rides/${ride.id}/share/revoke`);
+    notifyUser(t('Sharing stopped'), t('The trip link no longer works.'));
+    onChanged?.();
   };
 
   const sos = async () => {
@@ -301,9 +314,11 @@ export function SafetyActions({ ride, viewer }: { ride: Ride; viewer: 'passenger
     <Card>
       <SectionTitle>{t('Safety')}</SectionTitle>
       <Row style={{ flexWrap: 'wrap' }}>
-        {shareable ? <Button style={{ flex: 1 }} small variant="secondary" title={t('Share trip')} onPress={share} /> : null}
+        {shareable ? <Button style={{ flex: 1 }} small variant="secondary" title={ride.tripShared ? t('Share link again') : t('Share trip')} onPress={share} /> : null}
+        {shareable && ride.tripShared ? <Button style={{ flex: 1 }} small variant="ghost" title={t('Stop sharing')} onPress={stopSharing} /> : null}
         {active ? <Button style={{ flex: 1 }} small variant="danger" title={t('SOS')} onPress={sos} /> : null}
       </Row>
+      {ride.tripShared ? <Muted style={{ marginTop: 6, color: colors.good }}>{t('Your trip link is live. Family can follow this ride.')}</Muted> : null}
       <Muted style={{ marginTop: 6 }}>{t('Share a live trip link with family. SOS alerts Splitt safety immediately.')}</Muted>
     </Card>
   );

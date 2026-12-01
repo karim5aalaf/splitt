@@ -252,6 +252,8 @@ export function rideView(s, viewer) {
     distanceKm: round2((s.distance_km ?? 0) + (one('SELECT second_leg_km FROM match_requests WHERE id = ?', s.match_request_id)?.second_leg_km ?? 0)),
     estDurationMin: s.est_duration_min,
     fare: fareView(s.total_fare, { extras: s.extras_fare ?? 0, myExtra: mySeatRow ? mySeatRow.extra_fare ?? 0 : null }),
+    // Whether this passenger has a live trip link (so the app can offer "Stop sharing").
+    tripShared: mySeatRow ? !!one('SELECT 1 FROM trip_shares WHERE ride_id = ? AND passenger_id = ? AND revoked_at IS NULL', s.id, viewer.id) : false,
     requiredSeats: { front: s.required_front_seats, rear: s.required_rear_seats },
     womenOnly: !!s.women_only,
     // No-show handling: 'pending' = the present passenger must choose full fare or cancel.

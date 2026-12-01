@@ -83,7 +83,10 @@ export function shareTrip(user, rideId) {
       crypto.randomBytes(18).toString('base64url'), ride.id, user.id, ts());
     row = one('SELECT * FROM trip_shares WHERE ride_id = ? AND passenger_id = ?', ride.id, user.id);
   } else if (row.revoked_at) {
-    run('UPDATE trip_shares SET revoked_at = NULL WHERE token = ?', row.token);
+    // Sharing again gives a new link, so people who had the old one can't follow the trip any more.
+    const token = crypto.randomBytes(18).toString('base64url');
+    run('UPDATE trip_shares SET token = ?, revoked_at = NULL, created_at = ? WHERE token = ?', token, ts(), row.token);
+    row = one('SELECT * FROM trip_shares WHERE token = ?', token);
   }
   return { token: row.token, url: `${config.publicWebUrl}/share/${row.token}` };
 }
@@ -99,8 +102,13 @@ export function publicTrip(token) {
   if (!s) throw notFound('Shared trip');
   const ride = getRideOr404(s.ride_id);
   const sharer = one('SELECT full_name FROM users WHERE id = ?', s.passenger_id);
-  const cp = one('SELECT c.name, c.landmark, c.lat, c.lng, a.name AS area FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.id = ?', ride.checkpoint_id);
-  const dest = one('SELECT name, lat, lng FROM destinations WHERE id = ?', ride.destination_id);
+  // The sharer's own pickup (they may have moved to another meeting point, or be collected at home)
+  // and their own destination (with two drop-offs it can be the second one).
+  const seat = one('SELECT pickup_mode, pickup_checkpoint_id, pickup_at, destination_id FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', ride.id, s.passenger_id);
+  const atHome = seat?.pickup_mode === 'home';
+  const cp = atHome ? null
+    : one('SELECT c.name, c.landmark, c.lat, c.lng, a.name AS area FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.id = ?', seat?.pickup_checkpoint_id ?? ride.checkpoint_id);
+  const dest = one('SELECT name, lat, lng FROM destinations WHERE id = ?', seat?.destination_id ?? ride.destination_id);
   let driver = null;
   if (ride.driver_id) {
     const d = one('SELECT u.full_name, p.vehicle_make, p.vehicle_model, p.vehicle_color, p.plate_number FROM users u JOIN driver_profiles p ON p.user_id = u.id WHERE u.id = ?', ride.driver_id);
@@ -112,8 +120,10 @@ export function publicTrip(token) {
     status: ride.status,
     travelDate: ride.travel_date,
     arrivalTime: ride.arrival_time,
-    pickupTime: cairoClock(ride.departure_at),
-    checkpoint: { name: cp.name, landmark: cp.landmark, area: cp.area, lat: cp.lat, lng: cp.lng },
+    pickupTime: cairoClock(seat?.pickup_at ?? ride.departure_at),
+    // A home pickup is never located on the shared link: only that it is "at home".
+    pickupMode: atHome ? 'home' : 'checkpoint',
+    checkpoint: cp ? { name: cp.name, landmark: cp.landmark, area: cp.area, lat: cp.lat, lng: cp.lng } : null,
     destination: dest,
     driver,
     timeline: events.map((e) => ({ event: e.event, at: e.created_at })),

@@ -306,7 +306,7 @@ export function Stars({ value, onChange, size = 26 }: { value: number; onChange?
   return (
     <View style={{ flexDirection: 'row', gap: 4 }}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <PressableScale key={n} disabled={!onChange} scaleTo={0.85} onPress={() => onChange?.(n)} accessibilityRole="button" accessibilityLabel={`${n}`}>
+        <PressableScale key={n} disabled={!onChange} scaleTo={0.85} onPress={() => onChange?.(n)} accessibilityRole="button" accessibilityLabel={t('{n} of 5 stars', { n })}>
           <Text style={{ fontSize: size, color: n <= value ? colors.accent : colors.border }}>★</Text>
         </PressableScale>
       ))}

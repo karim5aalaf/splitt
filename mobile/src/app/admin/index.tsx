@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { openInMaps } from '../../components/MiniMap';
 import { LanguagePicker } from '../../components/shared-screens';
-import { Banner, Button, Card, colors, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from '../../components/ui';
+import { Banner, Button, Card, colors, confirm, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from '../../components/ui';
 import { api } from '../../lib/api';
 import { cairoDateTime, egp, num, RIDE_STATUS } from '../../lib/format';
 import { t } from '../../lib/i18n';
@@ -98,6 +98,7 @@ export default function AdminOverview() {
           <Row key={d.id} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
             <Text style={{ flex: 1, color: colors.text }}>{d.name} · {t('{n} ride(s)', { n: num(d.count) })} · {egp(d.total)}</Text>
             <Button small variant="secondary" title={t('Mark collected')} onPress={async () => {
+              if (!(await confirm(t('Mark collected'), t('Confirm that {name} paid {amount} in Splitt fees in cash.', { name: d.name, amount: egp(d.total) })))) return;
               await api.post(`/admin/drivers/${d.id}/settle-fees`);
               await reloadAll();
             }} />
@@ -112,6 +113,7 @@ export default function AdminOverview() {
           <Row key={b.driverId} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
             <Text style={{ flex: 1, color: colors.text }}>{b.name} · {egp(b.balance)}</Text>
             <Button small variant="secondary" title={t('Mark paid out')} onPress={async () => {
+              if (!(await confirm(t('Mark paid out'), t('Confirm that you paid {amount} to {name}. Their wallet goes back to zero.', { name: b.name, amount: egp(b.balance) })))) return;
               await api.post(`/admin/drivers/${b.driverId}/payout`);
               await reloadAll();
             }} />

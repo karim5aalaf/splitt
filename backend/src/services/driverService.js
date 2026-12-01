@@ -101,14 +101,17 @@ export function acceptRide(user, id) {
     logEvent(ride.id, user.id, 'driver_accepted');
 
     const d = one('SELECT u.full_name, p.* FROM users u JOIN driver_profiles p ON p.user_id = u.id WHERE u.id = ?', user.id);
-    const cp = one('SELECT name FROM checkpoints WHERE id = ?', ride.checkpoint_id);
-    for (const pid of [ride.passenger_a_id, ride.passenger_b_id]) {
-      notify(pid, 'ride_confirmed', {
+    // Each passenger is told their own stop and time (they may be at another meeting point, or at home).
+    const seats = all(`SELECT s.passenger_id, s.pickup_mode, s.pickup_at, s.pickup_order, c.name AS stop FROM ride_seats s
+                       LEFT JOIN checkpoints c ON c.id = COALESCE(s.pickup_checkpoint_id, ?) WHERE s.ride_id = ? ORDER BY s.pickup_order`, ride.checkpoint_id, ride.id);
+    for (const seat of seats) {
+      notify(seat.passenger_id, 'ride_confirmed', {
         driver: d.full_name, car: `${d.vehicle_color} ${d.vehicle_make} ${d.vehicle_model}`, plate: d.plate_number,
-        checkpoint: cp.name, date: ride.travel_date, time: cairoClock(ride.departure_at),
+        checkpoint: seat.stop, home: seat.pickup_mode === 'home', date: ride.travel_date, time: cairoClock(seat.pickup_at ?? ride.departure_at),
       }, { rideId: ride.id });
     }
-    notify(user.id, 'ride_assigned', { checkpoint: cp.name, arriveBy: cairoClock(ride.checkpoint_arrival_at), date: ride.travel_date }, { rideId: ride.id });
+    const first = seats[0];
+    notify(user.id, 'ride_assigned', { checkpoint: first?.stop, home: first?.pickup_mode === 'home', arriveBy: cairoClock(ride.checkpoint_arrival_at), date: ride.travel_date }, { rideId: ride.id });
   });
   return getRide(user, id);
 }
@@ -230,7 +233,7 @@ export function arriveAtStop(user, id, order) {
       run('UPDATE ride_seats SET pickup_arrived_at = ? WHERE ride_id = ? AND passenger_id = ?', ts(), ride.id, s.passenger_id);
       if (s.board_status !== 'pending') continue;
       const place = s.pickup_mode === 'home' ? 'home' : one('SELECT name FROM checkpoints WHERE id = ?', s.pickup_checkpoint_id ?? ride.checkpoint_id).name;
-      notify(s.passenger_id, 'ride_status_changed', { status: 'driver_arrived', checkpoint: place }, { rideId: ride.id, status: 'driver_arrived' });
+      notify(s.passenger_id, 'ride_status_changed', { status: 'driver_arrived', checkpoint: place, home: s.pickup_mode === 'home' }, { rideId: ride.id, status: 'driver_arrived' });
     }
     logEvent(ride.id, user.id, 'driver_arrived_stop', String(order));
   });

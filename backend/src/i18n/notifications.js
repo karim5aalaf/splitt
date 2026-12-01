@@ -144,12 +144,12 @@ export const TEMPLATES = {
     ar: (p) => ({ title: `مكافأة ${money('ar', p.bonus)}: رحلة تبدأ قريبًا`, body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${time('ar', p.time)} · ${money('ar', p.fare)} + مكافأة ${money('ar', p.bonus)} من سبليت.` }),
   },
   ride_confirmed: {
-    en: (p) => ({ title: 'Ride confirmed — driver assigned', body: `${p.driver} (${p.car}, ${p.plate}) will meet you at ${p.checkpoint} on ${date('en', p.date)}. Pickup ${time('en', p.time)}.` }),
-    ar: (p) => ({ title: 'تم تأكيد الرحلة — تم تعيين سائق', body: `${p.driver} (${p.car}، ${p.plate}) سيقابلك عند ${p.checkpoint} يوم ${date('ar', p.date)}. موعد الركوب ${time('ar', p.time)}.` }),
+    en: (p) => ({ title: 'Ride confirmed — driver assigned', body: `${p.driver} (${p.car}, ${p.plate}) will ${p.home ? 'pick you up at home' : `meet you at ${p.checkpoint}`} on ${date('en', p.date)}. Pickup ${time('en', p.time)}.` }),
+    ar: (p) => ({ title: 'تم تأكيد الرحلة — تم تعيين سائق', body: `${p.driver} (${p.car}، ${p.plate}) ${p.home ? 'سيأخذك من منزلك' : `سيقابلك عند ${p.checkpoint}`} يوم ${date('ar', p.date)}. موعد الركوب ${time('ar', p.time)}.` }),
   },
   ride_assigned: {
-    en: (p) => ({ title: 'Ride assigned to you', body: `Be at ${p.checkpoint} by ${p.arriveBy} on ${date('en', p.date)}. 2 passengers.` }),
-    ar: (p) => ({ title: 'تم إسناد رحلة إليك', body: `كن عند ${p.checkpoint} قبل ${p.arriveBy} يوم ${date('ar', p.date)}. راكبان.` }),
+    en: (p) => ({ title: 'Ride assigned to you', body: `Be at ${p.home ? "the first passenger's home" : p.checkpoint} by ${p.arriveBy} on ${date('en', p.date)}. 2 passengers.` }),
+    ar: (p) => ({ title: 'تم إسناد رحلة إليك', body: `كن عند ${p.home ? 'منزل الراكب الأول' : p.checkpoint} قبل ${p.arriveBy} يوم ${date('ar', p.date)}. راكبان.` }),
   },
   driver_rejected: {
     en: (p) => p.withdrew
@@ -161,13 +161,13 @@ export const TEMPLATES = {
   },
   ride_status_changed: {
     en: (p) => ({
-      driver_arrived: { title: 'Your driver has arrived', body: `Your driver is waiting at ${p.checkpoint}. Please head to the car.` },
+      driver_arrived: { title: 'Your driver has arrived', body: p.home ? 'Your driver is waiting outside your home. Please head to the car.' : `Your driver is waiting at ${p.checkpoint}. Please head to the car.` },
       in_progress: { title: 'Trip started', body: 'Your shared ride is on its way. Have a safe trip!' },
       completed: { title: 'Trip completed', body: `You have arrived. Your share: ${money('en', p.share ?? 0)}. Rate your trip in the app.` },
       driver_completed: { title: 'Trip completed', body: `Fare ${money('en', p.fare)} · Splitt fee ${money('en', p.fee)} · Your earnings ${money('en', p.net)}.` },
     })[p.status],
     ar: (p) => ({
-      driver_arrived: { title: 'وصل السائق', body: `السائق في انتظارك عند ${p.checkpoint}. توجّه إلى السيارة من فضلك.` },
+      driver_arrived: { title: 'وصل السائق', body: p.home ? 'السائق في انتظارك أمام منزلك. توجّه إلى السيارة من فضلك.' : `السائق في انتظارك عند ${p.checkpoint}. توجّه إلى السيارة من فضلك.` },
       in_progress: { title: 'بدأت الرحلة', body: 'رحلتك المشتركة في الطريق. رحلة سعيدة!' },
       completed: { title: 'انتهت الرحلة', body: `وصلت بالسلامة. نصيبك: ${money('ar', p.share ?? 0)}. قيّم رحلتك من التطبيق.` },
       driver_completed: { title: 'انتهت الرحلة', body: `الأجرة ${money('ar', p.fare)} · رسوم سبليت ${money('ar', p.fee)} · أرباحك ${money('ar', p.net)}.` },
