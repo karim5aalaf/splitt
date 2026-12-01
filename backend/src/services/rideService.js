@@ -9,6 +9,7 @@ import { haversineKm, round2 } from '../lib/geo.js';
 import { conflict, forbidden, notFound } from '../lib/errors.js';
 import { notify } from './notificationService.js';
 import { holdShares, releaseHolds } from './walletService.js';
+import { writeRidePickups } from './pickupService.js';
 
 const ts = () => now().toISOString();
 
@@ -39,8 +40,12 @@ export function createSharedRide(match, reqA, reqB) {
   // Real road distance/time from Google when the match was planned with it; otherwise an estimate.
   const roadKm = match.proposed_distance_km ?? round2(haversineKm(cp, dest) * config.roadDistanceFactor);
   const durationMin = match.proposed_duration_min ?? Math.max(10, Math.round((roadKm / config.averageSpeedKmh) * 60));
-  // Nearby destinations: each passenger pays half the shared fare plus their own extra (second drop-off).
+  // Each passenger pays half the shared fare plus their own extras (second drop-off, home pickup).
   const extraOf = { [userA.id]: match.target_extra ?? 0, [userB.id]: match.requester_extra ?? 0 };
+  const pj = match.plan_json ? JSON.parse(match.plan_json) : null;
+  const idxOf = { [userA.id]: 0, [userB.id]: 1 };
+  const homeFareOf = (pid) => pj?.homeFares?.[idxOf[pid]] ?? 0;
+  const stops = pj?.stops ?? [{ passengers: [0, 1], kind: 'checkpoint', offsetMin: 0 }];
   const extrasTotal = extraOf[userA.id] + extraOf[userB.id];
   const shareOf = (pid) => fare.perPassenger + extraOf[pid];
   const destOf = { [userA.id]: reqA.destination_id, [userB.id]: reqB.destination_id };
@@ -48,7 +53,7 @@ export function createSharedRide(match, reqA, reqB) {
     [userA.id]: match.dropoff_first === 'requester' ? 2 : 1,
     [userB.id]: match.dropoff_first === 'target' ? 2 : 1,
   };
-  const plan = planPickup({ travelDate: reqA.travel_date, arrivalTime: reqA.arrival_time, driveMinutes: durationMin });
+  const plan = planPickup({ travelDate: reqA.travel_date, arrivalTime: reqA.arrival_time, driveMinutes: durationMin, stops: stops.length });
   const driverAtCheckpoint = addMinutes(plan.pickupAt, -config.checkpointArrivalLeadMinutes);
   const womenOnly = reqA.women_only || reqB.women_only ? 1 : 0;
 
@@ -56,23 +61,35 @@ export function createSharedRide(match, reqA, reqB) {
     `INSERT INTO shared_rides (match_request_id, request_a_id, request_b_id, passenger_a_id, passenger_b_id,
         destination_id, checkpoint_id, travel_date, arrival_time, arrival_at, departure_at, checkpoint_arrival_at,
         distance_km, est_duration_min, total_fare, passenger_share, platform_fee, driver_net, extras_fare,
-        required_front_seats, required_rear_seats, women_only, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        required_front_seats, required_rear_seats, women_only, after_first_drop_min, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     match.id, reqA.id, reqB.id, userA.id, userB.id, reqA.destination_id, cp.id, reqA.travel_date,
     reqA.arrival_time, plan.arrivalAt.toISOString(), plan.pickupAt.toISOString(), driverAtCheckpoint.toISOString(), roadKm, durationMin,
     fare.total, fare.perPassenger, fare.platformFee, fare.driverNet, extrasTotal,
-    seating.requiredFront, seating.requiredRear, womenOnly, ts(),
+    seating.requiredFront, seating.requiredRear, womenOnly, pj?.afterFirstDropMin ?? 0, ts(),
   );
   const rideId = Number(info.lastInsertRowid);
   const methods = holdShares(rideId, { [userA.id]: shareOf(userA.id), [userB.id]: shareOf(userB.id) });
   for (const s of seating.seats) {
     const pid = s.passengerId;
-    run(`INSERT INTO ride_seats (ride_id, passenger_id, seat, fare_share, extra_fare, destination_id, dropoff_order, payment_method)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      rideId, pid, s.seat, shareOf(pid), extraOf[pid], destOf[pid], orderOf[pid], methods[pid]);
+    run(`INSERT INTO ride_seats (ride_id, passenger_id, seat, fare_share, extra_fare, home_fare, dropoff_fare, destination_id, dropoff_order, payment_method)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      rideId, pid, s.seat, shareOf(pid), extraOf[pid], homeFareOf(pid), extraOf[pid] - homeFareOf(pid), destOf[pid], orderOf[pid], methods[pid]);
   }
+  // Pickups: the meeting point, or home (the exact position from the request; only the driver sees it).
+  const reqOf = [reqA, reqB];
+  const seatsByIndex = [userA.id, userB.id].map((pid, i) => {
+    const stop = stops.find((st) => st.passengers.includes(i));
+    const r = reqOf[i];
+    const pickup = stop.kind === 'home'
+      ? { mode: 'home', point: { lat: r.home_lat, lng: r.home_lng }, address: r.home_address }
+      : { mode: 'checkpoint', point: null, checkpointId: cp.id };
+    return { passenger_id: pid, pickup };
+  });
+  const times = writeRidePickups({ id: rideId, travel_date: reqA.travel_date, arrival_time: reqA.arrival_time }, stops, seatsByIndex, durationMin);
   logEvent(rideId, null, 'passengers_matched', `Checkpoint: ${cp.name}`);
-  return { rideId, seating, checkpoint: cp, destination: dest, fare, shareOf, pickupTime: cairoClock(plan.pickupAt) };
+  const pickupTimeOf = (pid) => cairoClock(one('SELECT pickup_at FROM ride_seats WHERE ride_id = ? AND passenger_id = ?', rideId, pid).pickup_at);
+  return { rideId, seating, checkpoint: cp, destination: dest, fare, shareOf, pickupTime: cairoClock(times.pickupAt), pickupTimeOf };
 }
 
 /** Drivers see a matched ride only from this instant (2 hours before pickup), except in demo mode. */

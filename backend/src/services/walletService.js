@@ -64,23 +64,42 @@ export function holdShares(rideId, shares) {
   return methods;
 }
 
+/**
+ * Money still reserved for a ride (holds minus releases), unless the ride was already paid
+ * (captured). A reservation can be replaced when a pickup changes, so this sums every entry.
+ */
+function openHold(rideId, userId) {
+  if (one("SELECT 1 FROM wallet_transactions WHERE ride_id = ? AND user_id = ? AND kind = 'capture'", rideId, userId)) return 0;
+  return 0 - one(`SELECT COALESCE(SUM(amount),0) AS n FROM wallet_transactions WHERE ride_id = ? AND user_id = ?
+                     AND (kind IN ('hold','release') OR (kind = 'adjustment' AND reference = ?))`, rideId, userId, HOLD_CHANGE).n;
+}
+
 /** Refunds every un-captured hold on a cancelled/expired ride. */
 export function releaseHolds(rideId) {
-  const holds = all(
-    `SELECT h.user_id, h.amount FROM wallet_transactions h
-     WHERE h.ride_id = ? AND h.kind = 'hold'
-       AND NOT EXISTS (SELECT 1 FROM wallet_transactions x WHERE x.ride_id = h.ride_id AND x.user_id = h.user_id AND x.kind IN ('release','capture'))`,
-    rideId);
-  for (const h of holds) entry(h.user_id, rideId, 'release', -h.amount);
+  for (const { user_id: uid } of all("SELECT DISTINCT user_id FROM wallet_transactions WHERE ride_id = ? AND kind = 'hold'", rideId)) {
+    releaseHold(rideId, uid);
+  }
 }
 
 /** Refunds one passenger's un-captured hold on a ride. */
 export function releaseHold(rideId, userId) {
-  const h = one(
-    `SELECT amount FROM wallet_transactions h WHERE ride_id = ? AND user_id = ? AND kind = 'hold'
-       AND NOT EXISTS (SELECT 1 FROM wallet_transactions x WHERE x.ride_id = h.ride_id AND x.user_id = h.user_id AND x.kind IN ('release','capture'))`,
-    rideId, userId);
-  if (h) entry(userId, rideId, 'release', -h.amount);
+  const held = openHold(rideId, userId);
+  if (held > 0) entry(userId, rideId, 'release', held);
+}
+
+const HOLD_CHANGE = 'reservation updated';
+
+/**
+ * A wallet payer's share changed (pickup switched): the reservation is raised or lowered to the
+ * new amount with one adjustment (the ledger allows one hold and one release per ride).
+ */
+export function rehold(rideId, userId, newAmount) {
+  const diff = newAmount - openHold(rideId, userId);
+  if (diff === 0) return;
+  if (diff > 0 && balanceOf(userId) < diff) {
+    throw conflict('INSUFFICIENT_BALANCE', `This change needs EGP ${toEgp(diff)} more in your wallet. Top up first or switch to cash.`);
+  }
+  entry(userId, rideId, 'adjustment', -diff, HOLD_CHANGE);
 }
 
 /**
@@ -137,7 +156,7 @@ export function walletView(user) {
     provider: config.paymentProvider,
     sandbox: config.paymentProvider === 'sandbox',
     transactions: tx.filter((t) => t.amount !== 0 || t.kind === 'capture').map((t) => ({
-      id: t.id, kind: t.kind, label: KIND_LABELS[t.kind], amount: toEgp(t.amount), rideId: t.ride_id, createdAt: t.created_at,
+      id: t.id, kind: t.kind, label: t.reference === HOLD_CHANGE ? 'Reservation updated' : t.reference === 'driver bonus' ? 'Splitt bonus' : KIND_LABELS[t.kind], amount: toEgp(t.amount), rideId: t.ride_id, createdAt: t.created_at,
     })),
   };
 }

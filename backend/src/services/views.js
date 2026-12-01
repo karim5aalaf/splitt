@@ -5,6 +5,8 @@ import { fareView, toEgp } from '../domain/fare.js';
 import { cairoClock, planPickup } from '../domain/schedule.js';
 import { addMinutes } from '../lib/clock.js';
 import { myRatingsFor, reputation } from './safetyService.js';
+import { pairPickupTimes } from './pickupService.js';
+import { now } from '../lib/clock.js';
 
 /** D23: before a ride is confirmed, other passengers only see first name + last initial. */
 export function displayName(fullName) {
@@ -65,6 +67,8 @@ export function ownRequestView(r) {
     ...base,
     status: r.status,
     statusReason: r.status_reason,
+    pickupMode: r.pickup_mode ?? 'checkpoint',
+    homeAddress: r.pickup_mode === 'home' ? r.home_address ?? null : null,
     recurringId: r.recurring_id ?? null,
     pendingIncoming: incoming,
     pendingOutgoing: outgoing,
@@ -110,9 +114,29 @@ export function matchRequestView(m, viewerRequestId) {
       ? cairoClock(planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: m.proposed_duration_min }).pickupAt)
       : null,
     proposedCheckpoint: checkpoint(m.proposed_checkpoint_id),
+    pickup: joinPickupView(m, target, direction === 'incoming' ? 0 : 1),
     fare: fareView(m.proposed_total_fare, { extras: (m.target_extra ?? 0) + (m.requester_extra ?? 0), myExtra }),
     createdAt: m.created_at,
     respondedAt: m.responded_at,
+  };
+}
+
+/** The viewer's pickup in a join request: meeting point or home, its charge, the order and time. */
+function joinPickupView(m, target, viewerIndex) {
+  const pj = m.plan_json ? JSON.parse(m.plan_json) : null;
+  const stops = pj?.stops ?? [{ passengers: [0, 1], kind: 'checkpoint', offsetMin: 0 }];
+  const order = stops.findIndex((st) => st.passengers.includes(viewerIndex)) + 1;
+  const partner = stops.find((st) => st.passengers.includes(1 - viewerIndex));
+  const times = m.proposed_duration_min
+    ? pairPickupTimes({ pickups: { stops }, estDurationMin: m.proposed_duration_min }, target.travel_date, target.arrival_time)
+    : [null, null];
+  return {
+    mode: stops[order - 1].kind,
+    order,
+    stops: stops.length,
+    homeFare: toEgp(pj?.homeFares?.[viewerIndex] ?? 0),
+    partnerAtHome: partner.kind === 'home',
+    pickupTime: times[viewerIndex],
   };
 }
 
@@ -138,6 +162,33 @@ export function rideView(s, viewer) {
      WHERE rs.ride_id = ? ORDER BY rs.seat, rs.passenger_id`, s.id);
   const departureAt = new Date(s.departure_at);
   const mySeatRow = seats.find((x) => x.passenger_id === viewer.id);
+  const myPickupAt = mySeatRow?.pickup_at ? new Date(mySeatRow.pickup_at) : departureAt;
+  // Pickups in driving order. A home position is shown only to that passenger, the ride's driver
+  // once the ride is confirmed, and admins; the other passenger never sees it.
+  const driverCanSeeHomes = (viewer.id === s.driver_id && CONFIRMED.has(s.status)) || viewer.role === 'admin';
+  const pickupStops = new Map();
+  for (const x of [...seats].sort((p, q) => (p.pickup_order ?? 1) - (q.pickup_order ?? 1))) {
+    const key = x.pickup_order ?? 1;
+    if (!pickupStops.has(key)) {
+      const kind = x.pickup_mode ?? 'checkpoint';
+      const cpRow = kind === 'home' ? null : checkpoint(x.pickup_checkpoint_id ?? s.checkpoint_id);
+      const exact = kind !== 'home' || x.passenger_id === viewer.id || driverCanSeeHomes;
+      pickupStops.set(key, {
+        order: key,
+        kind,
+        at: x.pickup_at ?? s.departure_at,
+        name: cpRow ? cpRow.name : exact ? x.pickup_address ?? null : null,
+        lat: cpRow ? cpRow.lat : exact ? x.pickup_lat : null,
+        lng: cpRow ? cpRow.lng : exact ? x.pickup_lng : null,
+        checkpointId: cpRow?.id ?? null,
+        passengerIds: [],
+        arrivedAt: x.pickup_arrived_at ?? null,
+      });
+    }
+    pickupStops.get(key).passengerIds.push(x.passenger_id);
+  }
+  const switchUntil = addMinutes(departureAt, -config.pickupSwitchLockMinutes);
+  const partnerRow = mySeatRow ? seats.find((x) => x.passenger_id !== viewer.id) : null;
   // Drop-offs in driving order; passengers going to the same place share one stop.
   const stops = new Map();
   for (const x of [...seats].sort((p, q) => (p.dropoff_order ?? 1) - (q.dropoff_order ?? 1))) {
@@ -160,10 +211,13 @@ export function rideView(s, viewer) {
     // Passengers chose the arrival; pickup (departureAt) is worked back from it with a safety margin.
     arrivalTime: s.arrival_time,
     arrivalAt: s.arrival_at ?? null,
-    pickupTime: cairoClock(departureAt),
+    // A passenger sees their own pickup time; the driver sees the first pickup.
+    pickupTime: cairoClock(myPickupAt),
+    firstPickupTime: cairoClock(departureAt),
+    pickups: [...pickupStops.values()],
     departureAt: s.departure_at,
     checkpointArrivalAt: s.checkpoint_arrival_at,
-    passengerArriveBy: addMinutes(departureAt, -config.passengerArrivalLeadMinutes).toISOString(),
+    passengerArriveBy: addMinutes(myPickupAt, -config.passengerArrivalLeadMinutes).toISOString(),
     opensToDriversAt: s.drivers_notified_at ?? addMinutes(departureAt, -config.driverVisibleMinutes).toISOString(),
     driverBonus: toEgp(s.driver_bonus ?? 0),
     distanceKm: s.distance_km,
@@ -181,6 +235,10 @@ export function rideView(s, viewer) {
       seat: x.seat,
       fareShare: toEgp(x.fare_share),
       extraFare: toEgp(x.extra_fare ?? 0),
+      homeFare: toEgp(x.home_fare ?? 0),
+      pickupMode: x.pickup_mode ?? 'checkpoint',
+      pickupOrder: x.pickup_order ?? 1,
+      pickupAt: x.pickup_at ?? s.departure_at,
       destinationId: x.destination_id ?? s.destination_id,
       dropoffOrder: x.dropoff_order ?? 1,
       paymentStatus: x.payment_status,
@@ -207,6 +265,19 @@ export function rideView(s, viewer) {
     };
   }
   const mySeat = seats.find((x) => x.passenger_id === viewer.id);
-  if (mySeat) view.mySeat = { seat: mySeat.seat, fareShare: toEgp(mySeat.fare_share), paymentMethod: mySeat.payment_method, boardStatus: mySeat.board_status };
+  if (mySeat) {
+    view.mySeat = {
+      seat: mySeat.seat, fareShare: toEgp(mySeat.fare_share), paymentMethod: mySeat.payment_method, boardStatus: mySeat.board_status,
+      pickupMode: mySeat.pickup_mode ?? 'checkpoint', pickupOrder: mySeat.pickup_order ?? 1, pickupAt: mySeat.pickup_at ?? s.departure_at,
+      homeFare: toEgp(mySeat.home_fare ?? 0), dropoffFare: toEgp(mySeat.dropoff_fare ?? 0),
+      homeAddress: mySeat.pickup_mode === 'home' ? mySeat.pickup_address ?? null : null,
+    };
+    // Switching home ↔ meeting point: until 1 hour before pickup, while no trip has started.
+    view.pickupChange = {
+      allowed: ['awaiting_driver', 'driver_assigned'].includes(s.status) && now() < switchUntil,
+      until: switchUntil.toISOString(),
+      partnerAtHome: partnerRow?.pickup_mode === 'home',
+    };
+  }
   return view;
 }

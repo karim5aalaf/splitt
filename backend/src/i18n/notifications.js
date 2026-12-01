@@ -29,6 +29,7 @@ const seat = (lang, s) => (lang === 'ar' ? (s === 'front' ? 'المقعد الأ
 
 const CLOSED_REASONS = {
   matched_elsewhere: { en: 'This passenger has been matched with someone else.', ar: 'تم توفيق هذا الراكب مع شخص آخر.' },
+  request_changed: { en: 'The passenger changed their pickup. You can ask again.', ar: 'غيّر الراكب طريقة ركوبه. يمكنك إرسال طلب جديد.' },
   withdrawn: { en: 'A passenger withdrew their request to share your ride.', ar: 'سحب أحد الركاب طلب مشاركة رحلتك.' },
   request_cancelled: { en: 'The other passenger cancelled their ride request.', ar: 'ألغى الراكب الآخر طلب رحلته.' },
   checkpoint_unavailable: { en: 'The proposed meeting checkpoint is no longer available. Please send a new request.', ar: 'نقطة التجمع المقترحة لم تعد متاحة. من فضلك أرسل طلبًا جديدًا.' },
@@ -71,6 +72,14 @@ export const TEMPLATES = {
   ride_available: {
     en: (p) => ({ title: 'New shared ride available', body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${date('en', p.date)} ${time('en', p.time)} · ${money('en', p.fare)}` }),
     ar: (p) => ({ title: 'رحلة مشتركة جديدة متاحة', body: `راكبان · ${p.checkpoint} ← ${p.destination} · الركوب ${date('ar', p.date)} ${time('ar', p.time)} · ${money('ar', p.fare)}` }),
+  },
+  pickup_changed: {
+    en: (p) => ({ title: 'Pickup updated', body: `${p.name} changed their pickup. Your pickup is now ${time('en', p.time)}; you pay ${money('en', p.share)}.` }),
+    ar: (p) => ({ title: 'تم تحديث الركوب', body: `غيّر ${p.name} طريقة ركوبه. موعد ركوبك الآن ${time('ar', p.time)}، وتدفع ${money('ar', p.share)}.` }),
+  },
+  pickup_changed_driver: {
+    en: (p) => ({ title: 'Pickup changed', body: `${p.name} is now picked up ${p.mode === 'home' ? 'at home' : 'at a meeting point'}. Your trip screen is updated; first pickup ${time('en', p.time)}.` }),
+    ar: (p) => ({ title: 'تغيّر مكان الركوب', body: `${p.name} سيركب الآن ${p.mode === 'home' ? 'من المنزل' : 'من نقطة تجمع'}. تم تحديث شاشة الرحلة، وأول ركوب الساعة ${time('ar', p.time)}.` }),
   },
   ride_bonus: {
     en: (p) => ({ title: `Bonus ${money('en', p.bonus)}: ride starting soon`, body: `2 passengers · ${p.checkpoint} → ${p.destination} · pickup ${time('en', p.time)} · ${money('en', p.fare)} + ${money('en', p.bonus)} bonus from Splitt.` }),

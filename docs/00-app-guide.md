@@ -35,13 +35,16 @@ Also available: sign in, forgot password (SMS code), and admin sign-in with a se
 
 On **Book**:
 1. **Where to?** Search any place (university, office, mall) or tap a popular destination.
-2. **Where from?** "Use my current location", search a street, or pick the area from a list. The passenger is not picked up at home: Splitt chooses a public meeting point near them.
-3. **When?** A date from tomorrow up to **7 days ahead**, then **the time they want to arrive** (every 30 minutes). Times less than **12 hours away** are greyed out.
-4. **Flexibility:** "Exact time" or "±30 min" (they can share with someone arriving 30 minutes earlier or later).
-5. **Women only** (for female passengers): matched only with women.
-6. **Repeat every week:** for university or work. Each trip is posted automatically 2 days before.
-7. **Review:** from, to, date, arrive-by time, pickup ("worked out for you"), "You pay 50%", payment method, no service fee.
-8. **Done:** shows the **estimated pickup time** (for example "arrive 9:00 → pickup 7:25"), the proposed meeting point on a map, the estimated share, and any passengers they can join right away.
+2. **Where from?** "Use my current location", search a street, or pick the area from a list.
+3. **How do you want to be picked up?**
+   - **Meeting point (free):** Splitt picks a public place near them, on the way.
+   - **At my home (from EGP 5):** the driver comes to the door. They pay the extra road distance (EGP 6/km, rounded up to EGP 5, at least EGP 5); the exact amount is shown when they match. Only the driver sees the home, never the other passenger. The home is remembered for next time.
+4. **When?** A date from tomorrow up to **7 days ahead**, then **the time they want to arrive** (every 30 minutes). Times less than **12 hours away** are greyed out.
+5. **Flexibility:** "Exact time" or "±30 min" (they can share with someone arriving 30 minutes earlier or later).
+6. **Women only** (for female passengers): matched only with women.
+7. **Repeat every week:** for university or work. Each trip is posted automatically 2 days before.
+8. **Review:** from, to, date, arrive-by time, pickup ("worked out for you"), "You pay 50%", payment method, no service fee.
+9. **Done:** shows the **estimated pickup time** (for example "arrive 9:00 → pickup 7:25"), the proposed meeting point on a map, the estimated share, and any passengers they can join right away.
 
 **How the pickup time is worked out:** arrival time − expected drive time (30% slower on Sunday–Thursday 7–10 am and 3–7 pm) − a safety margin (10 minutes + 20% of the drive), rounded down to 5 minutes.
 
@@ -51,6 +54,8 @@ On **Book**:
 - **Ask to join:** sends a request. The other passenger sees it under **Requests** and taps **Accept** or **Decline**.
 - **Automatic suggestions:** when a compatible passenger books, both are notified.
 - **Two drop-offs:** when the two destinations differ (up to 3 km apart), the car drops the nearer one first. That passenger pays exactly half. The other pays half plus the extra road distance beyond the first free km (EGP 6/km, rounded up to EGP 5). Both see this before they agree.
+- **Pickup order:** meeting point + home → the meeting-point passenger first, then the home. Home + home → the shorter route; the extra is shared by how far each home is from the meeting point. In the meeting point + home case, the meeting-point passenger may wait at another nearby meeting point (free) if it keeps the trip short.
+- **Changing the pickup:** home ↔ meeting point, until 1 hour before the first pickup. The driver approves nothing: stops, times and charges update by themselves, and the driver and partner are told. Your change never raises your partner's charge.
 - When both agree, the **shared ride is created**: the meeting point, pickup time and fare become final.
 - A request with no partner closes **12 hours before its arrival time** ("No partner was found in time"). Nobody pays.
 
@@ -113,8 +118,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 |---|---|---|
 | 1 | Booking by arrival time, 2-hour driver dispatch, EGP 10 bonus, EGP 6/km | ✅ Done and on GitHub |
 | 2 | Nearby destinations (within 3 km) with two drop-offs; the second passenger pays the distance beyond the first free km | ✅ Done and on GitHub |
-| 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | In progress |
-| 4 | Driver trip stop by stop | Planned |
+| 3 | Home pickup (extra distance, minimum EGP 5), the three pickup cases, switching until 1 hour before | ✅ Done and on GitHub |
+| 4 | Driver trip stop by stop | In progress |
 | 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | Planned |
 | 6 | Round trip and weekly plan with the same partner | Planned |
 | 7 | Import many more meeting points for all areas | Planned |

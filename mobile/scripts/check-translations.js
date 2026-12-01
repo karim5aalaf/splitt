@@ -31,7 +31,7 @@ for (const f of files) {
 }
 // Strings produced by the server and translated on the client.
 for (const k of ['Top-up', 'Ride share reserved', 'Reservation released', 'Ride paid', 'No-show charge', 'Ride earnings',
-  'Splitt fee', 'Payout', 'Adjustment', 'no driver', 'no match', 'partner cancelled', 'cancelled by you',
+  'Splitt fee', 'Payout', 'Adjustment', 'Reservation updated', 'no driver', 'no match', 'partner cancelled', 'cancelled by you',
   'Passenger cancelled', 'Passenger cancelled their booking', 'Base', 'Per km', 'Minimum', 'Round up to',
   'partner no show', 'all no show', 'driver no show', 'Terms of Use', 'Privacy Policy', 'Driver Partner Agreement',
   'Rides are booked 12 hours to 7 days ahead and start from fixed checkpoints.',

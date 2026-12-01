@@ -20,6 +20,7 @@ const ICONS = {
   cash: <><Rect x={2} y={6} width={20} height={12} rx={3} /><Circle cx={12} cy={12} r={2.5} /><Path d="M6 12h.01M18 12h.01" /></>,
   grid: <><Rect x={3} y={3} width={7} height={7} rx={1.5} /><Rect x={14} y={3} width={7} height={7} rx={1.5} /><Rect x={14} y={14} width={7} height={7} rx={1.5} /><Rect x={3} y={14} width={7} height={7} rx={1.5} /></>,
   shield: <Path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1zM9 12l2 2 4-4" />,
+  home: <><Path d="M3 10.5 12 3l9 7.5" /><Path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" /></>,
   pin: <><Path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0" /><Circle cx={12} cy={10} r={3} /></>,
   clock: <><Circle cx={12} cy={12} r={10} /><Path d="M12 6v6l4 2" /></>,
   route: <><Circle cx={6} cy={19} r={3} /><Path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><Circle cx={18} cy={5} r={3} /></>,

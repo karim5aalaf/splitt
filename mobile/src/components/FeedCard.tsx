@@ -5,6 +5,7 @@ import { egp, genderLabel, num, prettyDate, prettyTime, reputationText, REQUEST_
 import { t } from '../lib/i18n';
 import type { FeedItem, JoinRequest } from '../lib/types';
 import { DropoffNote, myShareOf } from './dropoff';
+import { PairPickupNote } from './pickup';
 import { Badge, Button, Card, colors, confirm, InfoRow, Muted, notifyUser, Row } from './ui';
 
 /** A ride request another passenger posted, with the checkpoint + share this pair would get. */
@@ -49,6 +50,7 @@ export function FeedCard({ item, myRequestId, onSent }: { item: FeedItem; myRequ
       <InfoRow label={t('Meeting checkpoint')} value={p.checkpoint.name} />
       <InfoRow label={p.fare.myExtra ? t('Your share') : t('Your share (50%)')} value={egp(myShareOf(p.fare))} strong />
       <DropoffNote info={p.dropoff} fare={p.fare} />
+      <PairPickupNote pickup={p.pickup} />
       <InfoRow label={t('Total ride fare')} value={egp(p.fare.total)} />
       {st ? (
         <Badge label={t(st.label)} tone={st.tone} />

@@ -51,6 +51,10 @@ export interface SharedTrip {
 
 export interface Meta {
   timezone: string;
+  /** Home pickup pricing (EGP): extra km × perKm, rounded up to roundTo, at least minimum. */
+  homePickup?: { minimum: number; roundTo: number; perKm: number; switchLockMinutes: number };
+  nearbyDestinationKm?: number;
+  dropoffFreeKm?: number;
   today: string;
   /** Dates with at least one bookable arrival slot (12 hours to 7 days ahead). */
   bookableDates: string[];
@@ -89,6 +93,8 @@ export interface Profile {
   documents: { type: string; uploadedAt: string }[];
   missingDocuments: string[];
   homeArea?: Area | null;
+  /** Remembered from the last home-pickup booking (private). */
+  savedHome?: { lat: number; lng: number; address: string | null } | null;
   language: 'en' | 'ar';
   paymentMethod: PaymentMethod;
   walletBalance: number;
@@ -139,13 +145,25 @@ export interface DropoffInfo {
   freeKm: number;
 }
 
+/** The viewer's pickup in a possible pair: meeting point or home, the order and their home charge. */
+export interface PairPickup {
+  mode: 'checkpoint' | 'home' | 'spot';
+  order: number;
+  stops: number;
+  homeFare: number;
+  partnerAtHome: boolean;
+  pickupTime: string | null;
+}
+
 export interface FeedItem extends PublicRequest {
-  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; dropoff: DropoffInfo | null; minutesFromMyTime: number; pickupTime: string };
+  pairPreview: { checkpoint: CheckpointRef; distancesKm: number[]; fare: Fare; dropoff: DropoffInfo | null; pickup: PairPickup; minutesFromMyTime: number; pickupTime: string };
   myJoinRequest: { id: number; status: string } | null;
 }
 
 export interface OwnRequest extends PublicRequest {
   status: 'open' | 'matched' | 'completed' | 'cancelled' | 'expired';
+  pickupMode: 'checkpoint' | 'home';
+  homeAddress: string | null;
   statusReason: string | null;
   recurringId: number | null;
   pendingIncoming: number;
@@ -163,6 +181,7 @@ export interface JoinRequest {
   destination: Destination;
   myDestination: Destination;
   dropoff: DropoffInfo | null;
+  pickup: PairPickup;
   travelDate: string;
   arrivalTime: string;
   pickupTime: string | null;
@@ -183,6 +202,12 @@ export interface Ride {
   myDestination: Destination | null;
   /** Drop-offs in driving order (one when both go to the same place). */
   dropoffs: { order: number; destination: Destination; passengerIds: number[]; droppedAt: string | null }[];
+  /** Pickups in driving order. A home's position/address is null unless the viewer may see it. */
+  pickups: { order: number; kind: 'checkpoint' | 'home' | 'spot'; at: string; name: string | null; lat: number | null; lng: number | null;
+    checkpointId: number | null; passengerIds: number[]; arrivedAt: string | null }[];
+  /** First pickup of the trip (the driver's start); pickupTime is the viewer's own. */
+  firstPickupTime: string;
+  pickupChange?: { allowed: boolean; until: string; partnerAtHome: boolean };
   checkpoint: CheckpointRef;
   travelDate: string;
   /** The arrival time both passengers chose (HH:MM) and its instant. */
@@ -205,13 +230,15 @@ export interface Ride {
   soloStatus: 'pending' | 'accepted' | 'declined' | null;
   soloDeadline: string | null;
   seating: {
-    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; extraFare: number; destinationId: number; dropoffOrder: number; paymentStatus: string;
+    passengerId: number; name: string; gender: Gender; seat: 'front' | 'rear'; fareShare: number; extraFare: number; homeFare: number; pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string;
+    destinationId: number; dropoffOrder: number; paymentStatus: string;
     paymentMethod: PaymentMethod; boardStatus: 'pending' | 'boarded' | 'no_show'; noShowFee: number; reputation: Reputation; phone?: string; isMe: boolean;
   }[];
   driver: { id: number; name: string; phone?: string; vehicle: Vehicle; reputation: Reputation } | null;
   timeline: { event: string; detail: string | null; at: string }[];
   myRatings: { rateeId: number; stars: number }[];
-  mySeat?: { seat: 'front' | 'rear'; fareShare: number; paymentMethod: PaymentMethod; boardStatus: string };
+  mySeat?: { seat: 'front' | 'rear'; fareShare: number; paymentMethod: PaymentMethod; boardStatus: string;
+    pickupMode: 'checkpoint' | 'home' | 'spot'; pickupOrder: number; pickupAt: string; homeFare: number; dropoffFare: number; homeAddress: string | null };
   acceptBy?: string;
   timeConflict?: boolean;
 }

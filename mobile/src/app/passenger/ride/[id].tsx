@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { CheckpointCard, FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
+import { MyPickupCard } from '../../../components/pickup';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
 import { api, ApiError, errorMessage } from '../../../lib/api';
 import { cairoTime, egp, prettyDate } from '../../../lib/format';
@@ -67,7 +68,7 @@ export default function PassengerRide() {
             : t("Drivers serving {area} can see your ride now. You'll be notified when one accepts.", { area: ride.checkpoint.area?.name ?? '' })}
         </Banner>
       ) : null}
-      {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{t('Be at the checkpoint a few minutes early.')}</Banner> : null}
+      {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{ride.mySeat?.pickupMode === 'home' ? t('Be ready at home a few minutes early.') : t('Be at the checkpoint a few minutes early.')}</Banner> : null}
       {me?.boardStatus === 'no_show' ? (
         me.noShowFee > 0
           ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the checkpoint. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
@@ -76,9 +77,9 @@ export default function PassengerRide() {
       {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
         ? <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner> : null}
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
-      <CheckpointCard ride={ride} viewer="passenger" />
+      <MyPickupCard ride={ride} onChanged={reload} />
       <SafetyActions ride={ride} viewer="passenger" />
-      {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} /> : null}
+      {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} /> : null}
       <SeatMap seating={ride.seating} />
       <PeopleCard ride={ride} viewer="passenger" />
       <Timeline ride={ride} />

@@ -21,7 +21,8 @@ import * as places from './services/placesService.js';
 import { googleEnabled, mapsProvider, staticMap } from './services/googleMaps.js';
 import * as safety from './services/safetyService.js';
 import * as wallet from './services/walletService.js';
-import { nearestArea } from './services/geoService.js';
+import { getTariff, nearestArea } from './services/geoService.js';
+import * as pickup from './services/pickupService.js';
 import { legalDoc, listLegalDocs } from './legal/index.js';
 import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
@@ -134,6 +135,11 @@ export function createApp() {
       passengerArrivalLeadMinutes: config.passengerArrivalLeadMinutes,
       driverVisibleMinutes: config.driverVisibleMinutes,
       driverAcceptCutoffMinutes: config.driverAcceptCutoffMinutes,
+      // Home pickup: the extra km × per-km price, rounded up to EGP 5, at least EGP 5; switchable until 1 hour before.
+      homePickup: { minimum: 5, roundTo: 5, perKm: getTariff().perKm / 100, switchLockMinutes: config.pickupSwitchLockMinutes },
+      // Two drop-offs: destinations up to this far apart; the second passenger pays beyond the free km.
+      nearbyDestinationKm: config.nearbyDestinationKm,
+      dropoffFreeKm: config.dropoffFreeKm,
       areas: all('SELECT id, name, governorate, center_lat AS lat, center_lng AS lng FROM areas WHERE is_active = 1 ORDER BY name'),
       // Popular destinations shown as quick picks; any other place is found through map search.
       destinations: all('SELECT id, name, address, lat, lng FROM destinations WHERE is_active = 1 AND is_featured = 1 ORDER BY name'),
@@ -266,6 +272,13 @@ export function createApp() {
     noShow.soloDecision(req.user, id(req), req.body);
     res.json(passenger.getMyRide(req.user, id(req)));
   });
+  // Home pickup: switch home ↔ meeting point (until 1 hour before), or pick another meeting point.
+  p.post('/rides/:id/pickup', async (req, res) => {
+    await pickup.changeRidePickup(req.user, id(req), req.body);
+    res.json(passenger.getMyRide(req.user, id(req)));
+  });
+  p.get('/rides/:id/spots', (req, res) => res.json(pickup.spotOptions(req.user, id(req))));
+  p.post('/requests/:id/pickup', (req, res) => res.json(passenger.changeRequestPickup(req.user, id(req), req.body)));
   p.post('/rides/:id/share', (req, res) => res.json(safety.shareTrip(req.user, id(req))));
   p.post('/rides/:id/share/revoke', (req, res) => res.json(safety.revokeShare(req.user, id(req))));
   p.get('/recurring', (req, res) => res.json(recurring.listRecurring(req.user)));

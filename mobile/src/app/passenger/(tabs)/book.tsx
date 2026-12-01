@@ -7,7 +7,7 @@ import { FeedCard } from '../../../components/FeedCard';
 import { MiniMap } from '../../../components/MiniMap';
 import { PlaceSearch, type PickedDestination, type PickedPickup } from '../../../components/PlaceSearch';
 import { DebtBanner, VerificationBanner } from '../../../components/shared-screens';
-import { Badge, Banner, Button, Card, Chips, colors, Gap, H1, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, Toggle } from '../../../components/ui';
+import { Badge, Banner, Button, Card, Chips, colors, Field, Gap, H1, IconBubble, InfoRow, Loading, Muted, Row, Screen, SectionTitle, Toggle } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
 import { egp, num, prettyDate, prettyTime, WEEKDAYS } from '../../../lib/format';
 import { t, listSep } from '../../../lib/i18n';
@@ -22,7 +22,7 @@ const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 type From = { kind: 'place' | 'gps' | 'area'; name: string; area: { id: number; name: string }; lat?: number; lng?: number };
 
 export default function Book() {
-  const { user, meta, refreshMeta } = useSession();
+  const { user, meta, refreshMeta, refreshUser } = useSession();
   const [phase, setPhase] = useState<'form' | 'review' | 'done'>('form');
   const [date, setDate] = useState<string | null>(null);
   const [hour, setHour] = useState<number | null>(null);
@@ -34,6 +34,10 @@ export default function Book() {
   const [gpsNote, setGpsNote] = useState<string | null>(null);
   const [flex, setFlex] = useState(0);
   const [womenOnly, setWomenOnly] = useState(false);
+  // Pickup: the free meeting point, or home (exact position, seen only by the ride's driver).
+  const [pickupMode, setPickupMode] = useState<'checkpoint' | 'home'>('checkpoint');
+  const [useSavedHome, setUseSavedHome] = useState(true);
+  const [homeNote, setHomeNote] = useState('');
   const [repeat, setRepeat] = useState(false);
   const [days, setDays] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
@@ -63,7 +67,13 @@ export default function Book() {
   };
   const tomorrow = new Date(Date.parse(`${meta.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const dayHint = (d: string, _i: number) => (d === meta.today ? t('Today') : d === tomorrow ? t('Tomorrow') : undefined);
-  const ready = !!(travelDate && time && dest && start) && (!repeat || days.length > 0);
+  // Home pickup needs an exact position: the saved home, or the location chosen under "Where from?".
+  const saved = user.savedHome ?? null;
+  const homeSpot = pickupMode !== 'home' ? null
+    : saved && useSavedHome ? { lat: saved.lat, lng: saved.lng, label: saved.address || t('Your saved home') }
+      : start?.lat != null && start.lng != null ? { lat: start.lat, lng: start.lng, label: start.name } : null;
+  const homeOk = pickupMode === 'checkpoint' || !!homeSpot;
+  const ready = !!(travelDate && time && dest && start) && (!repeat || days.length > 0) && homeOk;
   const popular = meta.destinations.slice(0, 6);
 
   const locateMe = async () => {
@@ -73,8 +83,8 @@ export default function Book() {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') { setGpsNote(t('Location permission was not given. Search for your street or area instead.')); return; }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const lat = Math.round(pos.coords.latitude * 1000) / 1000;
-      const lng = Math.round(pos.coords.longitude * 1000) / 1000;
+      const lat = Math.round(pos.coords.latitude * 100000) / 100000;
+      const lng = Math.round(pos.coords.longitude * 100000) / 100000;
       const r = await api.get<{ area: { id: number; name: string }; distanceKm: number }>('/areas/nearest', { lat, lng });
       setFrom({ kind: 'gps', name: t('My current location'), area: r.area, lat, lng });
     } catch (e) {
@@ -94,7 +104,8 @@ export default function Book() {
     if (!dest || !start) return;
     setError(null);
     setBusy(true);
-    const exact = start.lat != null ? { lat: start.lat, lng: start.lng } : {};
+    const exact = homeSpot ? { lat: homeSpot.lat, lng: homeSpot.lng } : start.lat != null ? { lat: start.lat, lng: start.lng } : {};
+    const pickup = pickupMode === 'home' ? { pickupMode: 'home', homeAddress: homeNote.trim() || homeSpot?.label } : {};
     try {
       if (repeat) {
         const recurring = await api.post<Recurring>('/passenger/recurring', {
@@ -106,8 +117,9 @@ export default function Book() {
         setResult({ request: posted, suggestedMatches, recurring });
       } else {
         const r = await api.post<{ request: OwnRequest; suggestedMatches: FeedItem[] }>('/passenger/requests', {
-          travelDate, arrivalTime: time, destinationId: dest.id, areaId: start.area.id, flexMinutes: flex, womenOnly, ...exact,
+          travelDate, arrivalTime: time, destinationId: dest.id, areaId: start.area.id, flexMinutes: flex, womenOnly, ...exact, ...pickup,
         });
+        void refreshUser(); // remembers the saved home
         setResult(r);
       }
       setPhase('done');
@@ -173,7 +185,10 @@ export default function Book() {
           <InfoRow label={t('Arrive by')} value={prettyTime(time!)} strong />
           <InfoRow label={t('Flexibility')} value={flex ? t('±{n} min', { n: num(flex) }) : t('Exact time')} />
           {womenOnly ? <InfoRow label={t('Ride type')} value={t('Women only')} /> : null}
-          <InfoRow label={t('Pickup')} value={t('A fixed public meeting point near you, on the way')} />
+          <InfoRow label={t('Pickup')} value={pickupMode === 'home'
+            ? t('At your home: {place}', { place: homeNote.trim() || homeSpot?.label || '' })
+            : t('A fixed public meeting point near you, on the way')} />
+          {pickupMode === 'home' ? <InfoRow label={t('Home pickup')} value={t('From {min}, exact amount when you match', { min: egp(meta.homePickup?.minimum ?? 5) })} /> : null}
           <InfoRow label={t('Pickup time')} value={t('Worked out for you, with a safety margin for traffic')} />
           <InfoRow label={t('You pay')} value={t('50% of the total fare')} strong />
           <InfoRow label={t('Payment')} value={user.paymentMethod === 'wallet' ? t('Splitt wallet') : t('Cash to the driver')} />
@@ -247,7 +262,28 @@ export default function Book() {
           ) : null}
         </>
       )}
-      <Muted style={{ marginTop: 4 }}>{t('No home pickup: we pick a fixed public meeting point close to you.')}</Muted>
+      <Gap h={14} />
+
+      {/* ---------- 3 · Pickup ---------- */}
+      <Text style={st.step}>{t('How do you want to be picked up?')}</Text>
+      <View style={st.pickRow}>
+        <PickOption on={pickupMode === 'checkpoint'} icon="pin" title={t('Meeting point')} sub={t('Free · a public place near you')} onPress={() => setPickupMode('checkpoint')} />
+        <PickOption on={pickupMode === 'home'} icon="home" title={t('At my home')}
+          sub={t('From {min} · the driver comes to you', { min: egp(meta.homePickup?.minimum ?? 5) })} onPress={() => setPickupMode('home')} />
+      </View>
+      {pickupMode === 'home' ? (
+        <View style={{ marginTop: 8 }}>
+          {saved ? (
+            <Chips value={useSavedHome ? 'saved' : 'here'} onChange={(v) => setUseSavedHome(v === 'saved')}
+              options={[{ value: 'saved', label: t('My saved home') }, { value: 'here', label: t('The place above') }]} />
+          ) : null}
+          {homeSpot
+            ? <Muted>{t('We pick you up at: {place}', { place: homeSpot.label })}</Muted>
+            : <Banner tone="warn" title={t('Set your home location')}>{t('Use your current location or search your street under "Where from?".')}</Banner>}
+          <Field label={t('Directions for the driver (optional)')} placeholder={t('Building, street, gate or floor')} value={homeNote} onChangeText={setHomeNote} maxLength={120} />
+          <Muted>{t('You pay the extra distance the driver drives to your door (EGP {perKm}/km, rounded up to EGP 5, at least EGP 5). Only your driver sees your home, never the other passenger. You can switch until 1 hour before pickup.', { perKm: num(meta.homePickup?.perKm ?? 6) })}</Muted>
+        </View>
+      ) : null}
       <Gap h={14} />
 
       {/* ---------- 3 · When? ---------- */}
@@ -301,6 +337,16 @@ export default function Book() {
 }
 
 /** A chosen place, shown as a compact row with a "Change" link. */
+function PickOption({ on, icon, title, sub, onPress }: { on: boolean; icon: IconName; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }} style={[st.pick, on && st.pickOn]}>
+      <Icon name={icon} size={22} color={on ? colors.primary : colors.muted} />
+      <Text style={[st.pickTitle, on && { color: colors.primaryDark }]}>{title}</Text>
+      <Text style={st.pickSub}>{sub}</Text>
+    </Pressable>
+  );
+}
+
 function Selected({ icon, title, sub, onChange }: { icon: IconName; title: string; sub?: string | null; onChange: () => void }) {
   return (
     <View style={st.selected}>
@@ -338,4 +384,9 @@ const st = StyleSheet.create({
   selTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   selSub: { fontSize: 13, color: colors.muted, marginTop: 1 },
   change: { color: colors.primary, fontWeight: '700' },
+  pickRow: { flexDirection: 'row', gap: 10 },
+  pick: { flex: 1, borderWidth: 1.5, borderColor: colors.border, backgroundColor: '#fff', borderRadius: 14, padding: 12, gap: 4 },
+  pickOn: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  pickTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
+  pickSub: { fontSize: 12.5, color: colors.muted, lineHeight: 17 },
 });

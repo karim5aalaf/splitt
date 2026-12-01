@@ -9,6 +9,7 @@ import { minutesOfDay, now } from '../lib/clock.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { destinationsNearby, getActiveArea, getActiveDestination, getTariff, loadGeo, nearestArea, planPair, planRide } from './geoService.js';
 import { ensureCheckpointsNear, planPairPrecise } from './routePlanner.js';
+import { distFor, homePoint, pairPickupTimes, pickupOfRequest, pickupPoints, planJson, withPickups } from './pickupService.js';
 import { passengerPoint } from '../domain/checkpointSelector.js';
 import { notify } from './notificationService.js';
 import { cancelByPassenger, createSharedRide, getRideOr404, openRideToDrivers } from './rideService.js';
@@ -21,6 +22,8 @@ const boolish = z.union([z.boolean(), z.enum(['true', 'false', '1', '0']).transf
 const flex = z.coerce.number().int().refine((n) => config.flexOptions.includes(n), `Flexibility must be one of: ${config.flexOptions.join(', ')} minutes.`);
 const locationShape = { areaId: z.coerce.number().int().positive().optional(), lat: coord(-90, 90), lng: coord(-180, 180) };
 const preferenceShape = { flexMinutes: flex.optional(), womenOnly: boolish.optional() };
+// Pickup: the free meeting point (default) or home (exact position; only the ride's driver ever sees it).
+const pickupShape = { pickupMode: z.enum(['checkpoint', 'home']).optional(), homeAddress: z.string().trim().max(200).optional() };
 
 /** Passengers must have an approved identity before booking or joining (D15). */
 export function assertCanBook(user) {
@@ -49,6 +52,23 @@ const point = (r) => ({ areaId: r.area_id, lat: r.pickup_lat, lng: r.pickup_lng 
 const destRow = (id) => one('SELECT * FROM destinations WHERE id = ?', id);
 /** Fare as one passenger of the pair sees it (index 0 = the posted request, 1 = the joining passenger). */
 const pairFare = (plan, viewerIndex) => fareView(plan.totalFare, { extras: plan.extras[0] + plan.extras[1], myExtra: plan.extras[viewerIndex] });
+/** Pickup details for the viewer: their own pickup and home charge, and whether the partner is collected at home. */
+function pickupView(plan, viewerIndex, times) {
+  const stops = plan.pickups?.stops ?? [{ passengers: [0, 1], kind: 'checkpoint' }];
+  const order = stops.findIndex((st) => st.passengers.includes(viewerIndex)) + 1;
+  const mine = stops[order - 1];
+  const partnerStop = stops.find((st) => st.passengers.includes(1 - viewerIndex));
+  return {
+    mode: mine.kind,
+    order,
+    stops: stops.length,
+    homeFare: toEgpPiasters(plan.homeFares?.[viewerIndex] ?? 0),
+    partnerAtHome: partnerStop.kind === 'home',
+    pickupTime: times[viewerIndex],
+  };
+}
+const toEgpPiasters = (p) => p / 100;
+
 /** Drop-off details for the viewer: null when both go to the same place. */
 function dropoffView(plan, viewerIndex, dests) {
   if (!plan.dropoffs) return null;
@@ -79,17 +99,19 @@ function assertNoOverlap(passengerId, travelDate, arrivalTime, ignoreId = 0) {
   }
 }
 
-function insertRequest(user, { travelDate, arrivalTime, destinationId, flexMinutes = 0, womenOnly = false, recurringId = null }, loc, { requireCheckpoint = true } = {}) {
+function insertRequest(user, { travelDate, arrivalTime, destinationId, flexMinutes = 0, womenOnly = false, recurringId = null, home = null }, loc, { requireCheckpoint = true } = {}) {
   const dest = getActiveDestination(destinationId);
   assertNoOverlap(user.id, travelDate, arrivalTime);
   // The proposed checkpoint is only a preview; a passenger joining someone else's ride gets the pair's checkpoint instead.
   const plan = planRide([loc], dest, { throwOnFail: requireCheckpoint });
   const info = run(
     `INSERT INTO ride_requests (passenger_id, destination_id, area_id, travel_date, arrival_time, pickup_lat, pickup_lng,
-       proposed_checkpoint_id, estimated_total_fare, est_duration_min, flex_minutes, women_only, recurring_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       proposed_checkpoint_id, estimated_total_fare, est_duration_min, flex_minutes, women_only, recurring_id,
+       pickup_mode, home_lat, home_lng, home_address, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     user.id, dest.id, loc.areaId, travelDate, arrivalTime, loc.lat, loc.lng, plan.checkpoint?.id ?? null, plan.totalFare ?? null,
-    plan.estDurationMin ?? null, flexMinutes, womenOnly ? 1 : 0, recurringId, ts(), ts());
+    plan.estDurationMin ?? null, flexMinutes, womenOnly ? 1 : 0, recurringId,
+    home ? 'home' : 'checkpoint', home?.point.lat ?? null, home?.point.lng ?? null, home?.address ?? null, ts(), ts());
   return one('SELECT * FROM ride_requests WHERE id = ?', Number(info.lastInsertRowid));
 }
 
@@ -99,7 +121,20 @@ const createSchema = z.object({
   destinationId: z.coerce.number().int().positive(),
   ...locationShape,
   ...preferenceShape,
+  ...pickupShape,
 });
+
+/** Home pickup: the exact home position (from the booking location) is kept for the driver and remembered. */
+function homeFromInput(user, input, loc) {
+  if (input.pickupMode !== 'home') return null;
+  const area = one('SELECT center_lat AS lat, center_lng AS lng FROM areas WHERE id = ?', loc.areaId);
+  const point = homePoint(input, area);
+  const address = input.homeAddress ?? null;
+  run(`INSERT INTO passenger_profiles (user_id, saved_home_lat, saved_home_lng, saved_home_address) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET saved_home_lat = excluded.saved_home_lat, saved_home_lng = excluded.saved_home_lng,
+         saved_home_address = excluded.saved_home_address`, user.id, point.lat, point.lng, address);
+  return { point, address };
+}
 
 /** Posts a request after all booking rules (shared by manual booking and repeating bookings). */
 export function postRequest(user, raw, { recurringId = null } = {}) {
@@ -109,7 +144,7 @@ export function postRequest(user, raw, { recurringId = null } = {}) {
   assertBookable(input.travelDate, input.arrivalTime);
   assertPreferences(user, input);
   const loc = resolveLocation(user, input);
-  return tx(() => insertRequest(user, { ...input, recurringId }, loc));
+  return tx(() => insertRequest(user, { ...input, recurringId, home: homeFromInput(user, input, loc) }, loc));
 }
 
 /**
@@ -153,7 +188,8 @@ export function suggestMatchesFor(newReq) {
     if (!timeCompatible(r, newReq) || !genderCompatible(r, newReq, r.gender, newUser.gender)) continue;
     const otherDest = destRow(r.destination_id);
     if (!destinationsNearby(dest, otherDest)) continue;
-    if (!planPair([point(newReq), point(r)], [dest, otherDest], { throwOnFail: false, geo, tariff }).checkpoint) continue;
+    const sp = planPair([point(newReq), point(r)], [dest, otherDest], { throwOnFail: false, geo, tariff });
+    if (!sp.checkpoint || withPickups(sp, [pickupOfRequest(newReq), pickupOfRequest(r)], [dest, otherDest]).homeTooFar) continue;
     const ins = run('INSERT OR IGNORE INTO match_suggestions (request_id, suggested_request_id, created_at) VALUES (?, ?, ?)', r.id, newReq.id, ts());
     if (ins.changes === 0) continue;
     notify(r.passenger_id, 'match_suggestion', { area: area.name, destination: dest.name, time: newReq.arrival_time },
@@ -194,6 +230,30 @@ function closePendingMatchesFor(requestIds, newStatus, reason, skipMatchId = 0) 
       notify(other.passenger_id, 'match_request_closed', { reason }, { matchRequestId: m.id, requestId: reqId });
     }
   }
+}
+
+const requestPickupSchema = z.object({
+  mode: z.enum(['checkpoint', 'home']),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+  address: z.string().trim().max(200).optional(),
+});
+
+/**
+ * Switch an open request between the meeting point and home pickup. Join requests already sent
+ * were agreed on the old pickup, so they are closed (both sides are told and can ask again).
+ */
+export function changeRequestPickup(user, id, raw) {
+  const input = requestPickupSchema.parse(raw ?? {});
+  return tx(() => {
+    const r = getOwnRequest(user, id);
+    if (r.status !== 'open') throw conflict('PICKUP_LOCKED', 'Once you are matched, change the pickup from the ride screen.');
+    const home = homeFromInput(user, { pickupMode: input.mode, lat: input.lat, lng: input.lng, homeAddress: input.address }, { areaId: r.area_id });
+    run('UPDATE ride_requests SET pickup_mode = ?, home_lat = ?, home_lng = ?, home_address = ?, updated_at = ? WHERE id = ?',
+      home ? 'home' : 'checkpoint', home?.point.lat ?? null, home?.point.lng ?? null, home?.address ?? null, ts(), r.id);
+    closePendingMatchesFor([r.id], 'superseded', 'request_changed');
+    return ownRequestView(one('SELECT * FROM ride_requests WHERE id = ?', r.id));
+  });
 }
 
 export function cancelRequest(user, id) {
@@ -266,8 +326,11 @@ export function findCandidates(user, raw = {}) {
     const dest = destRow(target.destination_id);
     if (myDest && !destinationsNearby(dest, myDest)) continue; // Phase 2: same place or within 3 km
     const dests = [dest, myDest ?? dest];
-    const plan = planPair([point(target), point(me)], dests, { throwOnFail: false, geo, tariff });
-    if (!plan.checkpoint) continue; // R9: geographically incompatible → never shown
+    const base = planPair([point(target), point(me)], dests, { throwOnFail: false, geo, tariff });
+    if (!base.checkpoint) continue; // R9: geographically incompatible → never shown
+    const plan = withPickups(base, [pickupOfRequest(target), pickupOfRequest(me)], dests);
+    if (plan.homeTooFar) continue; // a home pickup would make this pair's trip too long
+    const times = pairPickupTimes(plan, target.travel_date, target.arrival_time);
     const sent = myRequestIds.length
       ? one(`SELECT id, status FROM match_requests WHERE target_request_id = ? AND requester_request_id IN (${myRequestIds.map(() => '?').join(',')})`,
           target.id, ...myRequestIds)
@@ -279,8 +342,9 @@ export function findCandidates(user, raw = {}) {
         distancesKm: plan.distancesKm,
         fare: pairFare(plan, 1),
         dropoff: dropoffView(plan, 1, dests),
+        pickup: pickupView(plan, 1, times),
         minutesFromMyTime: me.arrival_time ? slotGap(me.arrival_time, target.arrival_time) : 0,
-        pickupTime: cairoClock(planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: plan.estDurationMin }).pickupAt),
+        pickupTime: times[1],
       },
       myJoinRequest: sent ? { id: sent.id, status: sent.status } : null,
     });
@@ -326,14 +390,18 @@ function validateJoin(user, input, { create, plan: givenPlan, skipPlan = false }
   assertPairCompatible(mine, target, { requester: user.gender, target: targetUser.gender },
     { destinationsNearby: destinationsNearby(dest, myDest) });
   const dests = [dest, myDest];
-  const plan = skipPlan ? null : givenPlan ?? planPair([point(target), point(mine)], dests); // throws AREAS_NOT_COMPATIBLE etc.
-  return { target, mine, plan, dest, dests };
+  const pickups = [pickupOfRequest(target), pickupOfRequest(mine)];
+  const plan = skipPlan ? null : givenPlan ?? withPickups(planPair([point(target), point(mine)], dests), pickups, dests); // throws AREAS_NOT_COMPATIBLE etc.
+  if (plan?.homeTooFar) throw badRequest('HOME_TOO_FAR', 'A home pickup would make this trip too long. Choose the meeting point instead, or another ride.');
+  return { target, mine, plan, dest, dests, pickups };
 }
 
 /** Validates the join, then picks the best checkpoint with real routes (Google/OpenStreetMap) when available. */
 async function preciseJoinPlan(user, input) {
   const pre = validateJoin(user, input, { create: false, skipPlan: true });
-  const plan = await planPairPrecise([point(pre.target), point(pre.mine)], pre.dests);
+  const base = await planPairPrecise([point(pre.target), point(pre.mine)], pre.dests);
+  const plan = withPickups(base, pre.pickups, pre.dests, await distFor(pickupPoints(base, pre.pickups, pre.dests)));
+  if (plan.homeTooFar) throw badRequest('HOME_TOO_FAR', 'A home pickup would make this trip too long. Choose the meeting point instead, or another ride.');
   return { ...pre, plan };
 }
 
@@ -342,11 +410,12 @@ export async function previewJoin(user, raw) {
   assertCanBook(user);
   const input = joinSchema.parse(raw);
   const { target, mine, plan, dests } = await preciseJoinPlan(user, input);
-  const pickup = planPickup({ travelDate: target.travel_date, arrivalTime: target.arrival_time, driveMinutes: plan.estDurationMin });
+  const times = pairPickupTimes(plan, target.travel_date, target.arrival_time);
   return {
     target: publicRequestView(target),
     arrivalTime: target.arrival_time,
-    pickupTime: cairoClock(pickup.pickupAt),
+    pickupTime: times[1],
+    pickup: pickupView(plan, 1, times),
     minutesFromMyTime: slotGap(mine.arrival_time, target.arrival_time),
     checkpoint: { id: plan.checkpoint.id, name: plan.checkpoint.name, landmark: plan.checkpoint.landmark, lat: plan.checkpoint.lat, lng: plan.checkpoint.lng },
     distancesKm: plan.distancesKm,
@@ -378,17 +447,17 @@ export async function sendJoinRequest(user, raw) {
       if (existing.status === 'rejected') throw conflict('PREVIOUSLY_REJECTED', 'This passenger declined your earlier request.');
       if (existing.status === 'accepted') throw conflict('ALREADY_MATCHED', 'You are already matched with this ride.');
       run(`UPDATE match_requests SET status = 'pending', proposed_checkpoint_id = ?, proposed_total_fare = ?, proposed_distance_km = ?,
-             proposed_duration_min = ?, target_extra = ?, requester_extra = ?, dropoff_first = ?, second_leg_km = ?,
+             proposed_duration_min = ?, target_extra = ?, requester_extra = ?, dropoff_first = ?, second_leg_km = ?, plan_json = ?,
              created_at = ?, responded_at = NULL WHERE id = ?`,
         plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin, plan.extras[0], plan.extras[1], dropFirst,
-        plan.dropoffs?.secondLegKm ?? null, ts(), existing.id);
+        plan.dropoffs?.secondLegKm ?? null, planJson(plan), ts(), existing.id);
       matchId = existing.id;
     } else {
       const info = run(
         `INSERT INTO match_requests (requester_request_id, target_request_id, proposed_checkpoint_id, proposed_total_fare,
-           proposed_distance_km, proposed_duration_min, target_extra, requester_extra, dropoff_first, second_leg_km, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, mine.id, target.id, plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin,
-        plan.extras[0], plan.extras[1], dropFirst, plan.dropoffs?.secondLegKm ?? null, ts());
+           proposed_distance_km, proposed_duration_min, target_extra, requester_extra, dropoff_first, second_leg_km, plan_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, mine.id, target.id, plan.checkpoint.id, plan.totalFare, plan.roadKm, plan.estDurationMin,
+        plan.extras[0], plan.extras[1], dropFirst, plan.dropoffs?.secondLegKm ?? null, planJson(plan), ts());
       matchId = Number(info.lastInsertRowid);
     }
     notify(target.passenger_id, 'match_request_received',
@@ -465,7 +534,7 @@ export function acceptMatchRequest(user, id) {
     const seatOf = (pid) => created.seating.seats.find((s) => s.passengerId === pid).seat;
     for (const r of [target, requester]) {
       notify(r.passenger_id, 'passengers_matched',
-        { checkpoint: created.checkpoint.name, date: target.travel_date, time: created.pickupTime, seat: seatOf(r.passenger_id), share: created.shareOf(r.passenger_id) / 100 },
+        { checkpoint: created.checkpoint.name, date: target.travel_date, time: created.pickupTimeOf(r.passenger_id), seat: seatOf(r.passenger_id), share: created.shareOf(r.passenger_id) / 100 },
         { rideId: created.rideId });
     }
     notify(requester.passenger_id, 'match_request_accepted', {}, { rideId: created.rideId, matchRequestId: m.id });

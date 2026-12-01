@@ -99,6 +99,15 @@ export const config = {
   nearbyDestinationKm: 3,
   dropoffFreeKm: 1,
   dropoffStopMinutes: 2,
+  // Home pickup (owner decision): a passenger may be picked up at home instead of the meeting point.
+  // It costs the extra road km it adds × the per-km price, rounded up to EGP 5 (at least EGP 5).
+  // A home that would add more than this is not offered with that partner (the trip would get too long).
+  homePickupMaxDetourKm: 6,
+  // Case "meeting point + home": the meeting-point passenger may wait at another meeting point
+  // if it adds at most this much to the route.
+  spotToleranceKm: 1,
+  // Passengers can switch between home and meeting point until this long before pickup.
+  pickupSwitchLockMinutes: 60,
   // Two meeting places closer than this are the same checkpoint.
   sameCheckpointMeters: 80,
 

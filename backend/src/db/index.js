@@ -83,6 +83,26 @@ const MIGRATIONS = [
   ['ride_seats', 'destination_id', 'INTEGER REFERENCES destinations(id)'],
   ['ride_seats', 'dropoff_order', 'INTEGER NOT NULL DEFAULT 1'],
   ['ride_seats', 'dropped_at', 'TEXT'],
+  // Home pickup. Exact home positions are kept only on the request/seat and shown only to the ride's driver.
+  ['ride_requests', 'pickup_mode', "TEXT NOT NULL DEFAULT 'checkpoint' CHECK (pickup_mode IN ('checkpoint','home'))"],
+  ['ride_requests', 'home_lat', 'REAL'],
+  ['ride_requests', 'home_lng', 'REAL'],
+  ['ride_requests', 'home_address', 'TEXT'],
+  ['passenger_profiles', 'saved_home_lat', 'REAL'], // remembered for the next booking
+  ['passenger_profiles', 'saved_home_lng', 'REAL'],
+  ['passenger_profiles', 'saved_home_address', 'TEXT'],
+  ['match_requests', 'plan_json', 'TEXT'], // pickup order, stops and the extras breakdown both passengers saw
+  ['ride_seats', 'pickup_mode', "TEXT NOT NULL DEFAULT 'checkpoint' CHECK (pickup_mode IN ('checkpoint','home','spot'))"],
+  ['ride_seats', 'pickup_checkpoint_id', 'INTEGER REFERENCES checkpoints(id)'], // the meeting point (or chosen spot)
+  ['ride_seats', 'pickup_lat', 'REAL'],
+  ['ride_seats', 'pickup_lng', 'REAL'],
+  ['ride_seats', 'pickup_address', 'TEXT'],
+  ['ride_seats', 'pickup_order', 'INTEGER NOT NULL DEFAULT 1'],
+  ['ride_seats', 'pickup_at', 'TEXT'], // UTC: when the driver picks this passenger up
+  ['ride_seats', 'home_fare', 'INTEGER NOT NULL DEFAULT 0'], // part of extra_fare
+  ['ride_seats', 'dropoff_fare', 'INTEGER NOT NULL DEFAULT 0'], // part of extra_fare
+  ['shared_rides', 'pickup_changed_at', 'TEXT'],
+  ['shared_rides', 'after_first_drop_min', 'INTEGER NOT NULL DEFAULT 0'], // second drop-off leg + stop, kept when pickups change
 ];
 
 function migrate(d) {
@@ -90,6 +110,8 @@ function migrate(d) {
     const cols = d.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
     if (!cols.includes(column)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
   }
+  // Rides made before home pickup: their whole extra was the second drop-off.
+  d.exec('UPDATE ride_seats SET dropoff_fare = extra_fare WHERE dropoff_fare = 0 AND home_fare = 0 AND extra_fare > 0');
 }
 
 export function getDb() {

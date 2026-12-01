@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import { Text } from 'react-native';
 import { DropoffNote, myShareOf } from '../../../components/dropoff';
+import { PairPickupNote } from '../../../components/pickup';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { egp, genderLabel, prettyDate, prettyTime, reputationText, REQUEST_STATUS } from '../../../lib/format';
@@ -44,6 +45,7 @@ export default function Requests() {
         <InfoRow label={t('Meeting checkpoint')} value={j.proposedCheckpoint.name} />
         <InfoRow label={t('You pay')} value={egp(myShareOf(j.fare))} strong />
         <DropoffNote info={j.dropoff} fare={j.fare} />
+        <PairPickupNote pickup={j.pickup} />
         {j.status === 'pending' && j.direction === 'incoming' ? (
           <Row style={{ marginTop: 10 }}>
             <Button style={{ flex: 1 }} small variant="danger" title={t('Decline')} onPress={async () => {

@@ -9,10 +9,14 @@ import { MiniMap, openInMaps } from './MiniMap';
 import { Badge, Button, Card, colors, confirm, Field, H2, InfoRow, Muted, notifyUser, Row, SectionTitle, Stars } from './ui';
 
 /** Same numbers on both sides: the passenger view shows the share, the driver view shows the net. */
-export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number }) {
+export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0 }: {
+  fare: Fare; mode: 'passenger' | 'driver'; paymentMethod?: string; myShare?: number; homeFare?: number;
+}) {
   const share = myShare ?? fare.myShare ?? fare.perPassenger;
-  const solo = share >= (fare.sharedTotal ?? fare.total);
   const myExtra = fare.myExtra ?? 0;
+  // Travelling alone after a no-show: the whole shared fare plus your own extras.
+  const solo = share - myExtra >= (fare.sharedTotal ?? fare.total);
+  const dropoffExtra = Math.max(0, myExtra - homeFare);
   const extras = fare.extras ?? 0;
   return (
     <Card>
@@ -26,7 +30,8 @@ export function FareBox({ fare, mode, paymentMethod, myShare }: { fare: Fare; mo
           {myExtra && !solo ? (
             <>
               <InfoRow label={t('Half of the shared fare')} value={egp(fare.perPassenger)} />
-              <InfoRow label={t('Your extra drop-off distance')} value={egp(myExtra)} />
+              {homeFare ? <InfoRow label={t('Home pickup charge')} value={egp(homeFare)} /> : null}
+              {dropoffExtra ? <InfoRow label={t('Your extra drop-off distance')} value={egp(dropoffExtra)} /> : null}
             </>
           ) : null}
           <InfoRow label={t('Total ride fare')} value={egp(fare.total)} />
@@ -169,6 +174,7 @@ export function PeopleCard({ ride, viewer }: { ride: Ride; viewer: 'passenger' |
 
 const EVENT_LABELS: Record<string, string> = {
   passengers_matched: 'Passengers matched',
+  pickup_changed: 'Pickup changed',
   driver_accepted: 'Driver accepted',
   driver_declined: 'A driver declined',
   driver_withdrew: 'Driver withdrew',

@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { Text, View } from 'react-native';
-import { CheckpointCard, FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { PickupStopsCard } from '../../../components/pickup';
+import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { Badge, Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { cairoTime, egp, seatLabel } from '../../../lib/format';
@@ -100,7 +101,7 @@ export default function DriverRide() {
       ) : null}
       <Gap />
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
-      <CheckpointCard ride={ride} viewer="driver" />
+      <PickupStopsCard ride={ride} />
       {mine ? <SafetyActions ride={ride} viewer="driver" /> : null}
       <SeatMap seating={ride.seating} />
       <FareBox fare={ride.fare} mode="driver" />

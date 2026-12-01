@@ -225,9 +225,12 @@ export function profileView(user) {
   };
   if (user.role === 'passenger') {
     const p = one(
-      'SELECT p.home_area_id, a.name FROM passenger_profiles p LEFT JOIN areas a ON a.id = p.home_area_id WHERE p.user_id = ?',
+      `SELECT p.home_area_id, a.name, p.saved_home_lat, p.saved_home_lng, p.saved_home_address
+       FROM passenger_profiles p LEFT JOIN areas a ON a.id = p.home_area_id WHERE p.user_id = ?`,
       user.id);
     view.homeArea = p?.home_area_id ? { id: p.home_area_id, name: p.name } : null;
+    // Home for home pickups, remembered from the last booking (private to this passenger).
+    view.savedHome = p?.saved_home_lat != null ? { lat: p.saved_home_lat, lng: p.saved_home_lng, address: p.saved_home_address } : null;
   }
   if (user.role === 'driver') {
     const d = one('SELECT * FROM driver_profiles WHERE user_id = ?', user.id);
