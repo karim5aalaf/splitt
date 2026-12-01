@@ -120,7 +120,7 @@ export function IdDocuments({ user }: { user: Profile }) {
                   } catch (e) { notifyUser(t('Upload failed'), errorMessage(e)); }
                 }} />
             </Row>
-            {settings?.testMode && !has ? (
+            {settings?.testMode && (!has || user.verificationStatus === 'rejected') ? (
               <Button small variant="ghost" title={t('Test mode: use a sample instead')} style={{ alignSelf: 'flex-end', marginTop: 2 }}
                 onPress={async () => {
                   try { await api.post(`/me/documents/${d}/sample`); await refreshUser(); } catch (e) { notifyUser(t('Upload failed'), errorMessage(e)); }
@@ -129,7 +129,7 @@ export function IdDocuments({ user }: { user: Profile }) {
           </View>
         );
       })}
-      {settings?.testMode && docs.some((d) => !uploaded.has(d)) ? (
+      {settings?.testMode && (docs.some((d) => !uploaded.has(d)) || user.verificationStatus === 'rejected') ? (
         <Muted style={{ fontSize: 12, marginTop: 4 }}>{t('Test server only: a sample is a file marked "Not a real document", so you can try the admin review without real photos.')}</Muted>
       ) : null}
     </>
@@ -141,7 +141,12 @@ export function VerificationBanner({ user, onProfile = false }: { user: Profile;
   // "Upload now" leads to the Documents card on the profile (not shown when already there).
   const goUpload = onProfile ? undefined : <Button small title={t('Upload now')} onPress={() => router.push(`/${user.role}/profile` as never)} />;
   if (user.verificationStatus === 'rejected') {
-    return <Banner tone="bad" title={t('Verification not approved')} action={goUpload}>{user.verificationNote ?? t('Please re-upload your documents from your profile.')}</Banner>;
+    const fix = onProfile ? t('Replace the photo below and we will check your account again.') : t('Upload a new photo from your profile and we will check your account again.');
+    return (
+      <Banner tone="bad" title={t('Please update your documents')} action={goUpload}>
+        {user.verificationNote ? `${t('Note from our team: {note}', { note: user.verificationNote })}\n${fix}` : fix}
+      </Banner>
+    );
   }
   const docs = user.missingDocuments.map((d) => t(DOC_LABELS[d])).join(listSep());
   return (
@@ -256,18 +261,19 @@ export function ProfileScreen() {
   const { user, signOut, refreshUser } = useSession();
   if (!user) return null;
   const statusTone = user.verificationStatus === 'approved' ? 'good' : user.verificationStatus === 'rejected' ? 'bad' : 'warn';
+  const docsFirst = user.missingDocuments.length > 0 || user.verificationStatus === 'rejected';
 
   return (
     <Screen onRefresh={refreshUser}>
       <H1>{user.fullName}</H1>
       <Row style={{ marginBottom: 6 }}>
         <Badge label={user.role === 'driver' ? t('Driver') : user.role === 'admin' ? t('Admin') : t('Passenger')} tone="info" />
-        <Badge label={user.verificationStatus === 'approved' ? t('Verified') : user.verificationStatus === 'rejected' ? t('Rejected') : t('Pending review')} tone={statusTone} />
+        <Badge label={user.verificationStatus === 'approved' ? t('Verified') : user.verificationStatus === 'rejected' ? t('Needs attention') : t('Pending review')} tone={statusTone} />
       </Row>
       {user.reputation ? <Muted style={{ marginBottom: 12 }}>{reputationText(user.reputation)} · {t('{n} completed rides', { n: user.reputation.completedRides })}</Muted> : null}
       <VerificationBanner user={user} onProfile />
-      {user.role !== 'admin' && user.missingDocuments.length ? (
-        // Missing documents come first on the profile, so they're impossible to miss.
+      {user.role !== 'admin' && docsFirst ? (
+        // Missing or rejected documents come first on the profile, so they're impossible to miss.
         <Card>
           <SectionTitle>{t('Documents')}</SectionTitle>
           <IdDocuments user={user} />
@@ -305,7 +311,7 @@ export function ProfileScreen() {
           <InfoRow label={t('Service areas')} value={user.driver.serviceAreas.map((a) => a.name).join(listSep())} />
         </Card>
       ) : null}
-      {user.role !== 'admin' && !user.missingDocuments.length ? (
+      {user.role !== 'admin' && !docsFirst ? (
         <Card>
           <SectionTitle>{t('Documents')}</SectionTitle>
           <IdDocuments user={user} />

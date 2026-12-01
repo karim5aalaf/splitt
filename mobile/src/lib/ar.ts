@@ -1037,4 +1037,11 @@ export const AR: Record<string, string> = {
   "Almost ready to drive": "اقتربت من بدء القيادة",
   "Almost ready to ride": "اقتربت من أول رحلة",
   "Every Splitt account is checked by a person, so everyone you ride with is who they say they are.": "يراجع فريقنا كل حساب على سبليت بنفسه، لتطمئن أن كل من تركب معه هو فعلًا من يقول.",
+  "Replace the photo below and we will check your account again.": "استبدل الصورة بالأسفل وسنراجع حسابك مرة أخرى.",
+  "Upload a new photo from your profile and we will check your account again.": "ارفع صورة جديدة من صفحتك الشخصية وسنراجع حسابك مرة أخرى.",
+  "Please update your documents": "يرجى تحديث مستنداتك",
+  "Note from our team: {note}": "ملاحظة من فريقنا: {note}",
+  "Needs attention": "يحتاج إلى إجراء",
+  'All caught up': 'لا يوجد شيء معلّق',
+  'Nobody is waiting for approval.': 'لا يوجد أحد في انتظار الاعتماد.',
 };

@@ -128,7 +128,9 @@ export default function AdminPeople() {
         <>
           {error ? <ErrorState message={error} onRetry={reload} /> : null}
           {!data && loading ? <Loading /> : null}
-          {data && data.length === 0 ? <Empty icon="users" title={t('No accounts here')} /> : null}
+          {data && data.length === 0 ? (filter === 'pending'
+            ? <Empty icon="check" title={t('All caught up')} body={t('Nobody is waiting for approval.')} />
+            : <Empty icon="users" title={t('No accounts here')} />) : null}
           {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
         </>
       )}
