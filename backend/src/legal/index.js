@@ -8,9 +8,9 @@ import { notFound } from '../lib/errors.js';
  * users must then accept it again (acceptance gate: not yet wired — see docs).
  */
 export const LEGAL_DOCS = {
-  terms: { version: '2026-11-v2', roles: ['passenger', 'driver'], title: { en: 'Terms of Use', ar: 'شروط الاستخدام' }, text: terms },
-  privacy: { version: '2026-11-v1', roles: ['passenger', 'driver'], title: { en: 'Privacy Policy', ar: 'سياسة الخصوصية' }, text: privacy },
-  driver: { version: '2026-11-v1', roles: ['driver'], title: { en: 'Driver Partner Agreement', ar: 'اتفاقية الشريك السائق' }, text: driver },
+  terms: { version: '2026-12-v3', roles: ['passenger', 'driver'], title: { en: 'Terms of Use', ar: 'شروط الاستخدام' }, text: terms },
+  privacy: { version: '2026-12-v2', roles: ['passenger', 'driver'], title: { en: 'Privacy Policy', ar: 'سياسة الخصوصية' }, text: privacy },
+  driver: { version: '2026-12-v2', roles: ['driver'], title: { en: 'Driver Partner Agreement', ar: 'اتفاقية الشريك السائق' }, text: driver },
 };
 
 export function legalDoc(doc, lang) {

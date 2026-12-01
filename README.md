@@ -1,6 +1,8 @@
 # Splitt (سبليت) — two-passenger shared rides
 
-Two passengers going to the same destination at the same time meet at a fixed checkpoint and split the fare 50/50. Drivers pay a fixed EGP 5 per completed ride.
+Two passengers going to the same place (or places up to 3 km apart) at the same time share one car and split the fare 50/50. Each is picked up at a public meeting point near them, or at home for a small extra charge. Drivers pay a fixed EGP 5 per completed ride.
+
+**Plain-language guide to everything the app does: [docs/00-app-guide.md](docs/00-app-guide.md).**
 
 * `backend/` — Node.js 22.13+ API (Express, built-in SQLite). All business rules are enforced here.
 * `mobile/` — Expo SDK 58 / React Native app: passenger, driver and admin experiences in English and Arabic (RTL). Runs on iOS, Android and web.
@@ -29,7 +31,7 @@ Manual start:
 ```bash
 cd backend
 npm install
-npm run seed     # reset DB + demo data (areas, checkpoints, destinations, users, 2 open requests for tomorrow)
+npm run seed     # reset DB + demo data (areas, checkpoints, destinations, users, 2 open requests on the first day still 12+ hours away)
 npm run demo     # API on :4000; --demo lets drivers arrive/start/no-show immediately
 ```
 
@@ -46,7 +48,7 @@ On a phone, the app calls the API at `http://<your PC's LAN IP>:4000` automatica
 | Phone | Role | Notes |
 |-------|------|-------|
 | 01000000000 | Admin | |
-| 01011111111 | Passenger · Ahmed (M) · Al Hosary | open MSA 09:00 request for tomorrow · pays cash |
+| 01011111111 | Passenger · Ahmed (M) · Al Hosary | open MSA request, arrive 09:00 · pays cash |
 | 01022222222 | Passenger · Mariam (F) · Al Hosary | pays from wallet (EGP 300 test balance) |
 | 01033333333 | Passenger · Omar (M) · 6th of October (linked to Al Hosary) | |
 | 01044444444 | Passenger · Nour (F) · New Cairo | open AUC 08:30 request |
@@ -64,7 +66,7 @@ Try it:
 
 Switch to Arabic on the welcome screen or in Profile.
 
-Demo requests are created for "tomorrow" when you seed. They expire at midnight Cairo time, so run `npm run seed` again on another day.
+Trips are booked by arrival time, 12 hours to 7 days ahead. Demo requests are created on the first day that is still 12+ hours away; an unmatched request closes 12 hours before its arrival time, so run `npm run seed` (or Reset Splitt demo data) again on another day. After a reset, use Admin → Checkpoints → Import for all areas to load many more meeting points.
 
 ## Maps: search, meeting points and drive times
 

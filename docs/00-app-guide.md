@@ -72,7 +72,7 @@ On **Book**:
 
 ## 5. Money
 
-- **Fare:** EGP 25 start + **EGP 6 per km**, minimum EGP 60 (the admin can change these). Each passenger pays exactly **half**.
+- **Fare:** EGP 25 start + **EGP 6 per km**, minimum EGP 60 (the admin can change these). The shared fare is split exactly **half and half**. Each passenger adds only their own extras: home pickup, a farther second drop-off, and late fees. All extras go to the driver and are shown before anyone agrees.
 - **Paying:** cash to the driver, or from the **Splitt wallet**. The wallet is topped up in the app (test mode for now; a real payment gateway is still to be connected). The share is reserved when the ride is confirmed and paid when the trip is completed.
 - **Splitt's income:** a fixed **EGP 5 per completed ride**, paid by the driver. Passengers pay no service fee.
 
@@ -134,7 +134,7 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | ✅ Done and on GitHub |
 | 6 | Round trip and weekly plan with the same partner | ✅ Done and on GitHub |
 | 7 | Import many more meeting points for all areas | ✅ Done and on GitHub |
-| 8 | Updated legal texts, Arabic, test checklist, final checks | In progress |
+| 8 | Updated legal texts (EN + AR, new versions to accept), Arabic everywhere, updated Test Run checklist, final checks | ✅ Done and on GitHub |
 
 ## Still needed outside the app (before a public launch)
 

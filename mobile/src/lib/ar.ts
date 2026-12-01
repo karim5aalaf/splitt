@@ -1011,4 +1011,10 @@ export const AR: Record<string, string> = {
   "{added} new meeting points were added in {n} areas. Review the ones marked \"To review\" and disable any that are not suitable.": "تمت إضافة {added} نقطة تجمع جديدة في {n} منطقة. راجع النقاط التي عليها \"للمراجعة\" وأوقف غير المناسب منها.",
   "To review": "للمراجعة",
   "Looks good": "مناسبة",
+  "Rides are booked 12 hours to 7 days ahead. You meet at a public meeting point, or are picked up at home for a small extra charge.": "تُحجز الرحلات قبل موعدها بـ 12 ساعة حتى 7 أيام. تلتقي عند نقطة تجمع عامة، أو نأخذك من منزلك مقابل رسوم إضافية بسيطة.",
+  "The shared fare is split 50/50 with no passenger service fee; you only add your own extras (home pickup, a farther drop-off). Drivers pay Splitt a fixed EGP 5 per completed ride.": "تُقسم الأجرة المشتركة مناصفة بدون رسوم خدمة على الركاب، وتضيف فقط إضافاتك الخاصة (الركوب من المنزل، أو نزول أبعد). يدفع السائق لسبليت 5 جنيهات ثابتة عن كل رحلة مكتملة.",
+  "If your partner does not come, you choose: travel alone and pay the full shared fare, or cancel at no cost.": "إذا لم يحضر شريكك تختار: السفر بمفردك ودفع الأجرة المشتركة كاملة، أو الإلغاء بدون أي تكلفة.",
+  "Be on time: 5 minutes of waiting are free, then EGP 2.50 per minute. A first no-show is a warning; from the second you pay your share, and a third suspends the account.": "التزم بالموعد: أول 5 دقائق انتظار مجانية، ثم 2.50 جنيه عن كل دقيقة. أول غياب تحذير، ومن الثاني تدفع نصيبك، والثالث يوقف الحساب.",
+  "Meet at a point near you, or get picked up at home": "قابِل شريكك عند نقطة قريبة منك، أو اركب من منزلك",
+  "You'll meet your ride partner at a public meeting point in your area, or be picked up at home. You choose for each booking.": "ستقابل شريك الرحلة عند نقطة تجمع عامة في منطقتك، أو نأخذك من منزلك. تختار في كل حجز.",
 };

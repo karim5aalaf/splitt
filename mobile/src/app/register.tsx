@@ -256,7 +256,7 @@ export default function Register() {
         <>
           <Chips label={t('Where do you usually travel from?')} value={f.homeAreaId} onChange={(v) => set('homeAreaId', v)}
             options={areas.map((a) => ({ value: a.id, label: a.name }))} />
-          <Muted>{t("You'll meet your ride partner at a fixed checkpoint in your area. You can change the area for each booking.")}</Muted>
+          <Muted>{t("You'll meet your ride partner at a public meeting point in your area, or be picked up at home. You choose for each booking.")}</Muted>
         </>
       )}
 
@@ -300,10 +300,10 @@ export default function Register() {
           <Card>
             <SectionTitle>{t('Key points')}</SectionTitle>
             {[
-              'Rides are booked 12 hours to 7 days ahead and start from fixed checkpoints.',
-              'Fares are split 50/50 between the two passengers with no passenger service fee. Drivers pay Splitt a fixed EGP 5 per completed ride.',
-              'If your partner does not come, you choose: travel alone and pay the full fare, or cancel at no cost.',
-              'A first no-show is a warning. From the second no-show, half of the fare is charged.',
+              'Rides are booked 12 hours to 7 days ahead. You meet at a public meeting point, or are picked up at home for a small extra charge.',
+              'The shared fare is split 50/50 with no passenger service fee; you only add your own extras (home pickup, a farther drop-off). Drivers pay Splitt a fixed EGP 5 per completed ride.',
+              'If your partner does not come, you choose: travel alone and pay the full shared fare, or cancel at no cost.',
+              'Be on time: 5 minutes of waiting are free, then EGP 2.50 per minute. A first no-show is a warning; from the second you pay your share, and a third suspends the account.',
               'Your ID is verified, and phone numbers are shared only inside a confirmed ride.',
             ].map((p) => <Text key={p} style={{ fontSize: 14, color: colors.text, lineHeight: 20, marginBottom: 6 }}>• {t(p)}</Text>)}
             <LegalLinks role={f.role} />

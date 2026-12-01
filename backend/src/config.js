@@ -15,7 +15,7 @@ export const config = {
   jwtSecret: env.JWT_SECRET ?? 'dev-only-secret-change-me',
   jwtExpiresIn: '30d',
   timezone: 'Africa/Cairo',
-  termsVersion: '2026-11-v2', // keep equal to LEGAL_DOCS.terms.version
+  termsVersion: '2026-12-v3', // keep equal to LEGAL_DOCS.terms.version
 
   // No-show policy (owner decision): the passenger who came decides within this many minutes
   // whether to travel alone and pay the full fare; otherwise the driver may cancel.

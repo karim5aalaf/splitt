@@ -34,10 +34,10 @@ for (const k of ['Top-up', 'Ride share reserved', 'Reservation released', 'Ride 
   'Splitt fee', 'Payout', 'Adjustment', 'Reservation updated', 'Late fee', 'Driver lateness pay', 'Late arrival paid to passenger', 'Strike fine', 'Driver no-show compensation', 'Fine refunded', 'no driver', 'no match', 'partner cancelled', 'cancelled by you',
   'Passenger cancelled', 'Passenger cancelled their booking', 'Base', 'Per km', 'Minimum', 'Round up to',
   'partner no show', 'all no show', 'driver no show', 'Terms of Use', 'Privacy Policy', 'Driver Partner Agreement',
-  'Rides are booked 12 hours to 7 days ahead and start from fixed checkpoints.',
-  'Fares are split 50/50 between the two passengers with no passenger service fee. Drivers pay Splitt a fixed EGP 5 per completed ride.',
-  'If your partner does not come, you choose: travel alone and pay the full fare, or cancel at no cost.',
-  'A first no-show is a warning. From the second no-show, half of the fare is charged.',
+  'Rides are booked 12 hours to 7 days ahead. You meet at a public meeting point, or are picked up at home for a small extra charge.',
+  'The shared fare is split 50/50 with no passenger service fee; you only add your own extras (home pickup, a farther drop-off). Drivers pay Splitt a fixed EGP 5 per completed ride.',
+  'If your partner does not come, you choose: travel alone and pay the full shared fare, or cancel at no cost.',
+  'Be on time: 5 minutes of waiting are free, then EGP 2.50 per minute. A first no-show is a warning; from the second you pay your share, and a third suspends the account.',
   'Your ID is verified, and phone numbers are shared only inside a confirmed ride.']) keys.add(k);
 
 const { AR } = loadAr();

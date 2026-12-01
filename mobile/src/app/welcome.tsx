@@ -12,7 +12,7 @@ import { useSession } from '../lib/session';
 const STEPS: { icon: IconName; text: string }[] = [
   { icon: 'calendar', text: 'Book 12 hours to 7 days ahead' },
   { icon: 'users', text: 'Match with a passenger going to the same place' },
-  { icon: 'pin', text: 'Meet at a fixed checkpoint near you' },
+  { icon: 'pin', text: 'Meet at a point near you, or get picked up at home' },
   { icon: 'cash', text: 'Each of you pays exactly half' },
 ];
 
