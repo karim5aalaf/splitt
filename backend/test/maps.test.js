@@ -177,6 +177,18 @@ describe('free OpenStreetMap provider', () => {
     assert.ok(again.checkpoints.some((c) => c.name === ON_THE_WAY.name && c.source === 'osm'));
   });
 
+  it('one button imports meeting points for every area, marked for review', async () => {
+    const r = await as(api, t.admin).post('/admin/checkpoints/import-all');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.areas.length, sql.one('SELECT COUNT(*) AS n FROM areas WHERE is_active = 1').n, 'every active area is covered');
+    assert.ok(r.body.added >= 1);
+    const fresh = r.body.checkpoints.filter((c) => c.needsReview);
+    assert.equal(fresh.length, r.body.added, 'new places are marked for review');
+    const ok = await as(api, t.admin).post(`/admin/checkpoints/${fresh[0].id}/reviewed`);
+    assert.equal(ok.body.needsReview, false);
+    assert.ok(calls.some((c) => c.url.includes('amenity%3Apharmacy')), 'also pharmacies, banks, schools…');
+  });
+
   it('search is limited per user to protect the map bill', async () => {
     let last;
     for (let i = 0; i < 61; i++) last = await as(api, t.mariam).get('/places/search').query({ q: `ab${i}` });

@@ -1003,4 +1003,12 @@ export const AR: Record<string, string> = {
   "error.RETURN_NOT_SERVED": "لا يمكن لسبليت الركوب من هذه الوجهة بعد، لذلك لا يمكن حجز رحلة العودة.",
   "error.ALREADY_PARTNERS": "أنتما بالفعل شريكان أسبوعيان، أو هناك دعوة في الانتظار.",
   "error.RIDE_NOT_SHARED": "يمكنك دعوة شخص شاركته رحلة فعلًا فقط.",
+  "Meeting points for every area": "نقاط تجمع لكل المناطق",
+  "Finds well-known public places in all areas at once: malls, stations, mosques, pharmacies, banks, schools and squares. New ones can be used straight away and are marked \"To review\".": "يبحث عن الأماكن العامة المعروفة في كل المناطق مرة واحدة: المولات والمحطات والمساجد والصيدليات والبنوك والمدارس والميادين. يمكن استخدام الجديدة فورًا وتظهر بعلامة \"للمراجعة\".",
+  "{n} to review": "{n} للمراجعة",
+  "Searching the map for every area…": "جارٍ البحث في الخريطة لكل المناطق…",
+  "Import for all areas": "استيراد لكل المناطق",
+  "{added} new meeting points were added in {n} areas. Review the ones marked \"To review\" and disable any that are not suitable.": "تمت إضافة {added} نقطة تجمع جديدة في {n} منطقة. راجع النقاط التي عليها \"للمراجعة\" وأوقف غير المناسب منها.",
+  "To review": "للمراجعة",
+  "Looks good": "مناسبة",
 };

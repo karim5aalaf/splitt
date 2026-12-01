@@ -12,7 +12,7 @@ import { useLoader, useSession } from '../../lib/session';
 interface AdminArea { id: number; name: string; governorate: string; centerLat: number; centerLng: number; isActive: boolean; linkedAreaIds: number[]; checkpointCount: number }
 interface AdminCheckpoint {
   id: number; areaId: number; areaName: string; name: string; landmark: string | null; lat: number; lng: number; isActive: boolean; photoUrl: string | null;
-  source: 'admin' | 'google' | 'osm'; rating: number | null;
+  source: 'admin' | 'google' | 'osm'; rating: number | null; needsReview: boolean;
 }
 interface AdminDestination { id: number; name: string; address: string | null; lat: number; lng: number; isActive: boolean; isFeatured: boolean; source: 'admin' | 'google' | 'osm' }
 
@@ -46,6 +46,24 @@ export default function AdminPlaces() {
 
       {tab === 'checkpoints' && (
         <>
+          {mapsOn ? (
+            <Card>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{t('Meeting points for every area')}</Text>
+              <Muted>{t('Finds well-known public places in all areas at once: malls, stations, mosques, pharmacies, banks, schools and squares. New ones can be used straight away and are marked "To review".')}</Muted>
+              {cps.data.some((c) => c.needsReview) ? (
+                <Badge tone="warn" label={t('{n} to review', { n: num(cps.data.filter((c) => c.needsReview).length) })} />
+              ) : null}
+              <Button small style={{ marginTop: 8 }} disabled={importing != null} title={importing === -1 ? t('Searching the map for every area…') : t('Import for all areas')}
+                onPress={async () => {
+                  setImporting(-1);
+                  try {
+                    const r = await api.post<{ added: number; areas: { name: string; added: number }[] }>('/admin/checkpoints/import-all');
+                    await reloadAll();
+                    notifyUser(t('Meeting points updated'), t('{added} new meeting points were added in {n} areas. Review the ones marked "To review" and disable any that are not suitable.', { added: num(r.added), n: num(r.areas.length) }));
+                  } catch (e) { notifyUser(t('Could not load places'), errorMessage(e)); } finally { setImporting(null); }
+                }} />
+            </Card>
+          ) : null}
           {areas.data.map((a) => (
             <Card key={a.id}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -67,7 +85,10 @@ export default function AdminPlaces() {
                 <View key={c.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border, marginTop: 6 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: c.isActive ? colors.text : colors.muted, fontWeight: '600' }}>{c.name}</Text>
+                      <Row>
+                        <Text style={{ color: c.isActive ? colors.text : colors.muted, fontWeight: '600', flexShrink: 1 }}>{c.name}</Text>
+                        {c.needsReview ? <Badge tone="warn" label={t('To review')} /> : null}
+                      </Row>
                       <Muted>{c.landmark ?? ''} ({c.lat.toFixed(4)}, {c.lng.toFixed(4)})</Muted>
                       <Muted style={{ fontSize: 12 }}>{sourceLabel(c.source)}{c.rating ? ` · ★ ${c.rating.toFixed(1)}` : ''}</Muted>
                     </View>
@@ -84,6 +105,10 @@ export default function AdminPlaces() {
                       await reloadAll();
                     }} />
                     <Button small variant="ghost" title={t('Map')} onPress={() => openInMaps(c.lat, c.lng, c.name)} />
+                    {c.needsReview ? <Button small variant="ghost" title={t('Looks good')} onPress={async () => {
+                      await api.post(`/admin/checkpoints/${c.id}/reviewed`);
+                      await cps.reload();
+                    }} /> : null}
                   </Row>
                 </View>
               ))}

@@ -5,7 +5,7 @@ import express from 'express';
 import multer from 'multer';
 import { ZodError } from 'zod';
 import { config } from './config.js';
-import { all, one } from './db/index.js';
+import { all, one, run } from './db/index.js';
 import { allSlots, arrivalInstant, bookableDates, earliestBookable } from './domain/bookingRules.js';
 import { PLATFORM_FEE_PIASTERS, toEgp } from './domain/fare.js';
 import { cairoDate, now } from './lib/clock.js';
@@ -89,6 +89,11 @@ const upload = multer({
 // Identity documents stay in memory until they are checked and encrypted (never written in clear).
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 const DOC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+
+/** Admin looked at an imported meeting point and kept it. */
+function reliabilityFreeReviewed(checkpointId) {
+  run('UPDATE checkpoints SET needs_review = 0 WHERE id = ?', checkpointId);
+}
 
 export function createApp() {
   resetAllLimiters();
@@ -340,6 +345,8 @@ export function createApp() {
   a.post('/area-links/remove', (req, res) => res.json(admin.unlinkAreas(req.body)));
   a.get('/checkpoints', (_req, res) => res.json(admin.listCheckpoints()));
   a.post('/areas/:id/import-checkpoints', async (req, res) => res.json(await admin.importCheckpoints(id(req))));
+  a.post('/checkpoints/import-all', async (_req, res) => res.json(await admin.importAllCheckpoints()));
+  a.post('/checkpoints/:id/reviewed', (req, res) => { reliabilityFreeReviewed(id(req)); res.json(admin.listCheckpoints().find((c) => c.id === id(req))); });
   a.post('/checkpoints/from-place', async (req, res) => res.status(201).json(await admin.addCheckpointFromPlace(req.body)));
   a.post('/destinations/from-place', async (req, res) => res.status(201).json(await admin.addDestinationFromPlace(req.body)));
   a.post('/checkpoints', (req, res) => res.status(201).json(admin.createCheckpoint(req.body)));

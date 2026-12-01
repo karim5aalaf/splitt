@@ -73,7 +73,7 @@ export function unlinkAreas(raw) {
 // ---------- Checkpoints ----------
 const checkpointSchema = z.object({ areaId: z.coerce.number().int().positive(), name: z.string().trim().min(2), landmark: z.string().trim().optional(), lat, lng, isActive: bool.optional() });
 const cpView = (c) => ({
-  id: c.id, areaId: c.area_id, areaName: c.area_name, name: c.name, landmark: c.landmark, lat: c.lat, lng: c.lng, isActive: !!c.is_active,
+  id: c.id, areaId: c.area_id, areaName: c.area_name, name: c.name, landmark: c.landmark, lat: c.lat, lng: c.lng, isActive: !!c.is_active, needsReview: !!c.needs_review, source: c.source,
   photoUrl: c.photo_file ? `/checkpoints/${c.id}/photo` : null,
   source: c.source ?? 'admin', rating: c.rating ?? null,
 });
@@ -83,15 +83,49 @@ const requireGoogle = () => {
 };
 
 /** One tap: import well-known public meeting places around an area from Google Maps. */
+/**
+ * Imports well-known public places of one area as meeting points: malls, stations, mosques,
+ * pharmacies, banks, schools, squares… around the centre and 2 km out in four directions, so the
+ * whole area is covered. New ones are usable at once and marked "to review" for the admin.
+ */
+async function importArea(area) {
+  const d = 0.018; // ≈ 2 km
+  const points = [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].map(([la, lo]) => ({ lat: area.center_lat + la, lng: area.center_lng + lo }));
+  const found = new Map();
+  for (const pt of points) {
+    for (const p of await nearbyMeetingPlaces(pt, 2000, 20, { wide: true })) found.set(p.placeId, p);
+  }
+  const before = new Set(all('SELECT id FROM checkpoints').map((c) => c.id));
+  tx(() => {
+    for (const p of found.values()) {
+      const cp = saveGooglePlaceAsCheckpoint(p, [], loadGeo(), area.id);
+      if (!before.has(cp.id)) run('UPDATE checkpoints SET needs_review = 1 WHERE id = ?', cp.id);
+    }
+  });
+  const added = all('SELECT id FROM checkpoints').filter((c) => !before.has(c.id)).length;
+  return { areaId: area.id, name: area.name, found: found.size, added };
+}
+
 export async function importCheckpoints(areaId) {
   requireGoogle();
   const area = one('SELECT * FROM areas WHERE id = ?', areaId);
   if (!area) throw notFound('Area');
-  const places = await nearbyMeetingPlaces({ lat: area.center_lat, lng: area.center_lng }, 3000, 20);
-  const before = one('SELECT COUNT(*) AS n FROM checkpoints').n;
-  tx(() => { for (const p of places) saveGooglePlaceAsCheckpoint(p, [], loadGeo(), area.id); });
-  const added = one('SELECT COUNT(*) AS n FROM checkpoints').n - before;
-  return { found: places.length, added, checkpoints: listCheckpoints() };
+  const r = await importArea(area);
+  return { found: r.found, added: r.added, checkpoints: listCheckpoints() };
+}
+
+/** One button: import meeting points for every active area. */
+export async function importAllCheckpoints() {
+  requireGoogle();
+  const areas = [];
+  for (const area of all('SELECT * FROM areas WHERE is_active = 1 ORDER BY name')) {
+    try {
+      areas.push(await importArea(area));
+    } catch (e) {
+      areas.push({ areaId: area.id, name: area.name, found: 0, added: 0, error: e.message });
+    }
+  }
+  return { areas, added: areas.reduce((s, a) => s + a.added, 0), checkpoints: listCheckpoints() };
 }
 
 /** Add a checkpoint by picking a place from Google search. */

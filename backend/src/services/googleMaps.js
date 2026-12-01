@@ -82,11 +82,11 @@ const google = {
     });
     return { placeId: p.id, name: p.displayName?.text ?? '', address: p.formattedAddress ?? '', lat: p.location?.latitude, lng: p.location?.longitude, rating: p.rating ?? null };
   },
-  async nearby({ lat, lng }, radiusM, max) {
+  async nearby({ lat, lng }, radiusM, max, wide = false) {
     const data = await google.call('https://places.googleapis.com/v1/places:searchNearby', {
       fieldMask: 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount',
       body: {
-        includedTypes: ['shopping_mall', 'gas_station', 'subway_station', 'train_station', 'bus_station', 'transit_station'],
+        includedTypes: wide ? WIDE_GOOGLE_TYPES : ['shopping_mall', 'gas_station', 'subway_station', 'train_station', 'bus_station', 'transit_station'],
         maxResultCount: Math.min(20, max),
         rankPreference: 'POPULARITY',
         locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: radiusM } },
@@ -124,8 +124,13 @@ const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString('utf8'));
 /** Place types that make good fixed meeting points, best first (malls and stations before mosques). */
 const MEETING_TAGS = ['shop:mall', 'railway:station', 'public_transport:station', 'amenity:bus_station', 'amenity:fuel', 'amenity:place_of_worship', 'leisure:park'];
 const MEETING_RANK = { '-1': 9, 0: 0, 1: 1, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5 };
+/** Bulk import: also mosques, pharmacies, banks, schools, universities, hospitals, squares and supermarkets. */
+const WIDE_TAGS = [...MEETING_TAGS, 'amenity:pharmacy', 'amenity:bank', 'amenity:school', 'amenity:university', 'amenity:hospital', 'place:square', 'shop:supermarket'];
+const WIDE_GOOGLE_TYPES = ['shopping_mall', 'gas_station', 'subway_station', 'train_station', 'bus_station', 'transit_station', 'mosque',
+  'pharmacy', 'bank', 'school', 'university', 'hospital', 'supermarket', 'park'];
 /** Skips unnamed / generic labels ("مسجد", "Mosque", "Park") that nobody could find. */
-const GENERIC = new Set(['مسجد', 'جامع', 'زاوية', 'حديقة', 'موقف', 'بنزينة', 'mosque', 'masjid', 'park', 'garden', 'mall', 'station', 'bus stop', 'gas station', 'fuel']);
+const GENERIC = new Set(['مسجد', 'جامع', 'زاوية', 'حديقة', 'موقف', 'بنزينة', 'المسجد', 'الجامع', 'الحديقة', 'صيدلية', 'صيدليه', 'بنك', 'مدرسة', 'مستشفى', 'سوبر ماركت',
+  'mosque', 'masjid', 'park', 'garden', 'mall', 'station', 'bus stop', 'gas station', 'fuel', 'pharmacy', 'bank', 'school', 'hospital', 'supermarket']);
 const isSpecificName = (n) => typeof n === 'string' && n.trim().length >= 4 && !GENERIC.has(n.trim().toLowerCase());
 /** Search results that are never a place you travel to. */
 const NOT_A_DESTINATION = new Set(['delivery_area', 'parking', 'parking_space', 'parking_entrance', 'bench', 'waste_basket', 'atm', 'vending_machine']);
@@ -148,15 +153,15 @@ const osm = {
   },
   // Well-known public places around a point (Photon reverse lookup filtered by place type —
   // fast and reachable; Overpass servers are often overloaded).
-  async nearby({ lat, lng }, radiusM, max) {
-    const params = new URLSearchParams({ lat: String(lat), lon: String(lng), limit: '40', radius: String(Math.round(radiusM) / 1000) });
-    for (const tag of MEETING_TAGS) params.append('osm_tag', tag);
+  async nearby({ lat, lng }, radiusM, max, wide = false) {
+    const params = new URLSearchParams({ lat: String(lat), lon: String(lng), limit: '50', radius: String(Math.round(radiusM) / 1000) });
+    for (const tag of wide ? WIDE_TAGS : MEETING_TAGS) params.append('osm_tag', tag);
     const data = await getJson(`${config.osm.photonUrl}/reverse?${params}`);
     return (data.features ?? [])
       .map((f) => ({ p: f.properties ?? {}, lng: f.geometry?.coordinates?.[0], lat: f.geometry?.coordinates?.[1] }))
       .filter((x) => x.lat != null && isSpecificName(x.p.name))
       // Closest first, with a small penalty for less recognisable place types (0.25 km per tier).
-      .map((x) => ({ ...x, score: haversineKm({ lat, lng }, x) + 0.25 * MEETING_RANK[MEETING_TAGS.indexOf(`${x.p.osm_key}:${x.p.osm_value}`)] }))
+      .map((x) => ({ ...x, score: haversineKm({ lat, lng }, x) + 0.25 * (MEETING_RANK[MEETING_TAGS.indexOf(`${x.p.osm_key}:${x.p.osm_value}`)] ?? 6) }))
       .sort((x, y) => x.score - y.score)
       .slice(0, max)
       .map(({ p, lat: la, lng: lo }) => ({
@@ -205,8 +210,8 @@ export function placeDetails(placeId, { lang = 'en' } = {}) {
 }
 
 /** Well-known public meeting places (malls, metro/train/bus stations, gas stations) near a point. */
-export function nearbyMeetingPlaces({ lat, lng }, radiusM = 2500, max = 15) {
-  return cached(`${mapsProvider()}:nb:${ptKey([{ lat, lng }])}:${radiusM}:${max}`, 7 * 24 * HOUR, () => impl().nearby({ lat, lng }, radiusM, max));
+export function nearbyMeetingPlaces({ lat, lng }, radiusM = 2500, max = 15, { wide = false } = {}) {
+  return cached(`${mapsProvider()}:nb:${ptKey([{ lat, lng }])}:${radiusM}:${max}:${wide ? 'w' : ''}`, 7 * 24 * HOUR, () => impl().nearby({ lat, lng }, radiusM, max, wide));
 }
 
 /** Real drive times/distances: matrix[i][j] = { seconds, meters } from origins[i] to destinations[j], or null. */

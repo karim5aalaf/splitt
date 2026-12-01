@@ -112,7 +112,7 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 
 - **Overview:** numbers at a glance.
 - **People:** approve or reject passengers and drivers after viewing their documents; suspend accounts.
-- **Places:** areas, which areas are neighbours, meeting points (with photos), destinations, and the fare settings.
+- **Places:** areas, which areas are neighbours, meeting points (with photos), destinations, and the fare settings. **Import for all areas** finds well-known public places in every area at once (malls, stations, mosques, pharmacies, banks, schools, squares); new ones work straight away and are marked "To review" (Looks good / Disable).
 - **Rides:** every ride with its status, passengers, driver and money.
 
 ## 10. For testing on your computer
@@ -133,8 +133,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 4 | Driver trip stop by stop | ✅ Done and on GitHub |
 | 5 | Lateness: passengers 5 free minutes then EGP 2.50/min; drivers 10 free minutes then pay passengers; strikes over 90 days | ✅ Done and on GitHub |
 | 6 | Round trip and weekly plan with the same partner | ✅ Done and on GitHub |
-| 7 | Import many more meeting points for all areas | In progress |
-| 8 | Updated legal texts, Arabic, test checklist, final checks | Planned |
+| 7 | Import many more meeting points for all areas | ✅ Done and on GitHub |
+| 8 | Updated legal texts, Arabic, test checklist, final checks | In progress |
 
 ## Still needed outside the app (before a public launch)
 

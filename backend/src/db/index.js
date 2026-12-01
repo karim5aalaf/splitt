@@ -115,7 +115,9 @@ const MIGRATIONS = [
   ['recurring_bookings', 'pickup_mode', "TEXT NOT NULL DEFAULT 'checkpoint'"],
   ['recurring_bookings', 'home_lat', 'REAL'],
   ['recurring_bookings', 'home_lng', 'REAL'],
-  ['recurring_bookings', 'home_address', 'TEXT'], // second drop-off leg + stop, kept when pickups change
+  ['recurring_bookings', 'home_address', 'TEXT'],
+  // Meeting points added by the bulk import wait for a quick admin review (they are usable meanwhile).
+  ['checkpoints', 'needs_review', 'INTEGER NOT NULL DEFAULT 0'], // second drop-off leg + stop, kept when pickups change
 ];
 
 function migrate(d) {
