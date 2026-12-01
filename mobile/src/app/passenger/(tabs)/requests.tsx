@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { Text } from 'react-native';
-import { DropoffNote, myShareOf } from '../../../components/dropoff';
+import { DropoffNote, myShareOf, shareText } from '../../../components/dropoff';
 import { PairPickupNote } from '../../../components/pickup';
 import { PartnerInvites } from '../../../components/partner';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
@@ -20,9 +20,9 @@ export default function Requests() {
 
   const accept = async (j: JoinRequest) => {
     const ok = await confirm(t('Share your ride?'),
-      t('{name} ({gender}) will share your ride.\n\nMeet at: {cp}\nYour share: {share} (total {total})\n\nWe will then look for a driver.', {
+      t('{name} ({gender}) will share your ride.\n\nMeet at: {cp}\nYour share: {share}\n\nWe will then look for a driver.', {
         name: j.otherPassenger.displayName, gender: genderLabel(j.otherPassenger.gender), cp: j.proposedCheckpoint.name,
-        share: egp(myShareOf(j.fare)), total: egp(j.fare.total) }), t('Accept'));
+        share: shareText(j.fare) }), t('Accept'));
     if (!ok) return;
     const ride = await api.post<Ride>(`/passenger/join-requests/${j.id}/accept`);
     void refreshUnread();

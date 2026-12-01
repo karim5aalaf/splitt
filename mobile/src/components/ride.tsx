@@ -18,6 +18,7 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, late
   const solo = share - myExtra >= (fare.sharedTotal ?? fare.total);
   const dropoffExtra = Math.max(0, myExtra - homeFare);
   const extras = fare.extras ?? 0;
+  const partnerExtras = mode === 'passenger' ? Math.max(0, extras - myExtra) : 0;
   return (
     <Card>
       <SectionTitle>{mode === 'passenger' ? t('Your fare') : t('Earnings')}</SectionTitle>
@@ -36,6 +37,13 @@ export function FareBox({ fare, mode, paymentMethod, myShare, homeFare = 0, late
           ) : null}
           {lateFee ? <InfoRow label={t('Late fee (to the driver)')} value={egp(lateFee)} /> : null}
           {lateComp ? <InfoRow label={t('Paid to you: driver was late')} value={`+ ${egp(lateComp)}`} /> : null}
+          {partnerExtras && !solo ? (
+            <>
+              {/* Your partner's second drop-off or home pickup is added to the total, but only they pay it. */}
+              <InfoRow label={t('Shared fare, split 50/50')} value={egp(fare.sharedTotal ?? fare.total - extras)} />
+              <InfoRow label={t("Your partner's extra (they pay it)")} value={`+ ${egp(partnerExtras)}`} />
+            </>
+          ) : null}
           <InfoRow label={t('Total ride fare')} value={egp(fare.total)} />
           <InfoRow label={t('Split between')} value={solo ? t('Only you (your partner did not come)') : t('2 passengers')} />
           <InfoRow label={t('Service fee for you')} value={egp(fare.passengerServiceFee)} />

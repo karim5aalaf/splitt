@@ -8,6 +8,11 @@ import { InfoRow, Muted } from './ui';
 /** What the viewing passenger pays: half of the shared fare plus their own extras. */
 export const myShareOf = (fare: Fare) => fare.myShare ?? fare.perPassenger;
 
+/** "EGP 40 (half of EGP 60 + your extra EGP 10)": the share with how it is made up. */
+export const shareText = (fare: Fare) => (fare.myExtra
+  ? t('{share} (half of {shared} + your extra {extra})', { share: egp(myShareOf(fare)), shared: egp(fare.sharedTotal ?? fare.total), extra: egp(fare.myExtra) })
+  : t('{share} (half of {shared})', { share: egp(myShareOf(fare)), shared: egp(fare.sharedTotal ?? fare.total) }));
+
 /**
  * Two drop-offs (destinations up to 3 km apart): the order, and why the second passenger pays a
  * little more. Renders nothing when both passengers go to the same place.
@@ -22,7 +27,7 @@ export function DropoffNote({ info, fare }: { info: DropoffInfo | null | undefin
         {info.youAreDroppedFirst
           ? t('You are dropped off first. You pay exactly half.')
           : extra > 0
-            ? t('You are dropped off second, {km} km further. The first {free} km are free; you pay {extra} extra.', {
+            ? t('You are dropped off second, {km} km further. The first {free} km is free; you pay {extra} extra.', {
               km: num(info.secondLegKm), free: num(info.freeKm), extra: egp(extra) })
             : t('You are dropped off second, within {free} km: no extra charge.', { free: num(info.freeKm) })}
       </Muted>

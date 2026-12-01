@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { egp, genderLabel, num, prettyDate, prettyTime, reputationText, REQUEST_STATUS } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { FeedItem, JoinRequest } from '../lib/types';
-import { DropoffNote, myShareOf } from './dropoff';
+import { DropoffNote, myShareOf, shareText } from './dropoff';
 import { PairPickupNote } from './pickup';
 import { Badge, Button, Card, colors, confirm, InfoRow, Muted, notifyUser, Row } from './ui';
 
@@ -20,9 +20,9 @@ export function FeedCard({ item, myRequestId, onSent }: { item: FeedItem; myRequ
       '/passenger/join-requests/preview', { targetRequestId: item.id, myRequestId });
     const ok = await confirm(
       t('Ask to share this ride?'),
-      t('Meeting point: {cp}\nPickup: {date} at {pickup}\nArrive by: {time}\nYour share: {share} (total {total})\n\n{name} must accept before the ride is confirmed.', {
+      t('Meeting point: {cp}\nPickup: {date} at {pickup}\nArrive by: {time}\nYour share: {share}\n\n{name} must accept before the ride is confirmed.', {
         cp: exact.checkpoint.name, date: prettyDate(item.travelDate), pickup: prettyTime(exact.pickupTime), time: prettyTime(item.arrivalTime),
-        share: egp(myShareOf(exact.fare)), total: egp(exact.fare.total), name: item.passenger.displayName,
+        share: shareText(exact.fare), name: item.passenger.displayName,
       }),
       t('Send request'),
     );

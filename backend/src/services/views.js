@@ -7,6 +7,7 @@ import { addMinutes } from '../lib/clock.js';
 import { myRatingsFor, reputation } from './safetyService.js';
 import { pairPickupTimes } from './pickupService.js';
 import { now } from '../lib/clock.js';
+import { round2 } from '../lib/geo.js';
 
 /** D23: before a ride is confirmed, other passengers only see first name + last initial. */
 export function displayName(fullName) {
@@ -247,7 +248,8 @@ export function rideView(s, viewer) {
     passengerArriveBy: addMinutes(myPickupAt, -config.passengerArrivalLeadMinutes).toISOString(),
     opensToDriversAt: s.drivers_notified_at ?? addMinutes(departureAt, -config.driverVisibleMinutes).toISOString(),
     driverBonus: toEgp(s.driver_bonus ?? 0),
-    distanceKm: s.distance_km,
+    // Whole trip: to the first drop-off, plus the second leg when there are two drop-offs.
+    distanceKm: round2((s.distance_km ?? 0) + (one('SELECT second_leg_km FROM match_requests WHERE id = ?', s.match_request_id)?.second_leg_km ?? 0)),
     estDurationMin: s.est_duration_min,
     fare: fareView(s.total_fare, { extras: s.extras_fare ?? 0, myExtra: mySeatRow ? mySeatRow.extra_fare ?? 0 : null }),
     requiredSeats: { front: s.required_front_seats, rear: s.required_rear_seats },
