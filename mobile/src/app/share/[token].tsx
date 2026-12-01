@@ -30,7 +30,7 @@ export default function SharedTripPage() {
         <Muted>{prettyDate(trip.travelDate)} · {t('Pickup {p} · arrive {a}', { p: prettyTime(trip.pickupTime), a: prettyTime(trip.arrivalTime) })}</Muted>
       </Card>
       <Card>
-        <SectionTitle>{t('Meeting checkpoint')}</SectionTitle>
+        <SectionTitle>{t('Meeting point')}</SectionTitle>
         <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{trip.checkpoint.name}</Text>
         <Muted>{trip.checkpoint.landmark ?? ''} · {trip.checkpoint.area}</Muted>
         <MiniMap lat={trip.checkpoint.lat} lng={trip.checkpoint.lng} label={trip.checkpoint.name} />

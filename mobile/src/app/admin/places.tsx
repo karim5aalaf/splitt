@@ -42,7 +42,7 @@ export default function AdminPlaces() {
 
   return (
     <Screen onRefresh={reloadAll} refreshing={areas.loading}>
-      <Chips value={tab} onChange={setTab} options={[{ value: 'checkpoints', label: t('Checkpoints') }, { value: 'areas', label: t('Areas & links') }, { value: 'destinations', label: t('Destinations') }]} />
+      <Chips value={tab} onChange={setTab} options={[{ value: 'checkpoints', label: t('Meeting points') }, { value: 'areas', label: t('Areas & links') }, { value: 'destinations', label: t('Destinations') }]} />
 
       {tab === 'checkpoints' && (
         <>
@@ -115,7 +115,7 @@ export default function AdminPlaces() {
             </Card>
           ))}
           <Card>
-            <SectionTitle>{t('Add checkpoint')}</SectionTitle>
+            <SectionTitle>{t('Add meeting point')}</SectionTitle>
             <Chips label={t('Area')} value={cpForm.areaId} onChange={(v) => setCpForm({ ...cpForm, areaId: v })} options={areas.data.map((a) => ({ value: a.id, label: a.name }))} />
             {mapsOn ? (
               <PlaceSearch purpose="pickup" placeholder={t('Search a mall, station or landmark to add')}
@@ -124,7 +124,7 @@ export default function AdminPlaces() {
                   try {
                     const cp = await api.post<AdminCheckpoint>('/admin/checkpoints/from-place', { placeId: s.placeId, ...(cpForm.areaId ? { areaId: cpForm.areaId } : {}) });
                     await reloadAll();
-                    notifyUser(t('Checkpoint added'), t('{name} in {area}.', { name: cp.name, area: cp.areaName }));
+                    notifyUser(t('Meeting point added'), t('{name} in {area}.', { name: cp.name, area: cp.areaName }));
                   } catch (e) { notifyUser(t('Could not add'), errorMessage(e)); }
                 }} />
             ) : null}
@@ -137,7 +137,7 @@ export default function AdminPlaces() {
                   <View style={{ flex: 1 }}><Field label={t('Latitude')} keyboardType="decimal-pad" value={cpForm.lat} onChangeText={(v) => setCpForm({ ...cpForm, lat: v })} /></View>
                   <View style={{ flex: 1 }}><Field label={t('Longitude')} keyboardType="decimal-pad" value={cpForm.lng} onChangeText={(v) => setCpForm({ ...cpForm, lng: v })} /></View>
                 </Row>
-                <Button small title={t('Add checkpoint')} disabled={!cpForm.areaId || !cpForm.name} onPress={async () => {
+                <Button small title={t('Add meeting point')} disabled={!cpForm.areaId || !cpForm.name} onPress={async () => {
                   try {
                     await api.post('/admin/checkpoints', { areaId: cpForm.areaId, name: cpForm.name, landmark: cpForm.landmark || undefined, lat: parseNum(cpForm.lat), lng: parseNum(cpForm.lng) });
                     setCpForm({ areaId: cpForm.areaId, name: '', landmark: '', lat: '', lng: '' });
@@ -152,7 +152,7 @@ export default function AdminPlaces() {
 
       {tab === 'areas' && (
         <>
-          <Muted style={{ marginBottom: 10 }}>{t('Passengers can only be matched if they are in the same area or in two linked areas — and a checkpoint is within reach of both.')}</Muted>
+          <Muted style={{ marginBottom: 10 }}>{t('Passengers can only be matched if they are in the same area or in two linked areas — and a meeting point is within reach of both.')}</Muted>
           {areas.data.map((a) => (
             <Card key={a.id}>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -162,7 +162,7 @@ export default function AdminPlaces() {
                   await reloadAll();
                 }} />
               </Row>
-              <Muted>{a.governorate} · {t('{n} active checkpoints', { n: num(a.checkpointCount) })}</Muted>
+              <Muted>{a.governorate} · {t('{n} active meeting points', { n: num(a.checkpointCount) })}</Muted>
               <Muted>{t('Linked with: {list}', { list: a.linkedAreaIds.length ? a.linkedAreaIds.map(areaName).join(listSep()) : t('none') })}</Muted>
               <Row style={{ flexWrap: 'wrap', marginTop: 6 }}>
                 {a.linkedAreaIds.map((l) => (
@@ -194,7 +194,7 @@ export default function AdminPlaces() {
               await api.post('/admin/areas', { name: areaForm.name, governorate: areaForm.governorate, centerLat: parseNum(areaForm.lat), centerLng: parseNum(areaForm.lng) });
               setAreaForm({ name: '', governorate: '', lat: '', lng: '' });
               await reloadAll();
-              notifyUser(t('Area added'), t('Add at least one checkpoint so passengers there can book.'));
+              notifyUser(t('Area added'), t('Add at least one meeting point so passengers there can book.'));
             }} />
           </Card>
         </>

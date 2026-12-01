@@ -35,11 +35,11 @@ export default function FindRides() {
     <Screen refreshing={loading} onRefresh={reload}>
       {requestId ? (
         <Banner tone="info" title={t('Matches for your request')} action={<Button small variant="secondary" title={t('Browse all rides')} onPress={() => router.setParams({ requestId: '' })} />}>
-          {t('Same destination and date, an arrival time within your flexibility, and a checkpoint you share.')}
+          {t('Same destination and date, an arrival time within your flexibility, and a meeting point you share.')}
         </Banner>
       ) : (
         <>
-          <Muted style={{ marginBottom: 10 }}>{t('Requests in the next {n} days that share a meeting checkpoint with your area.', { n: num(meta.bookingMaxDaysAhead) })}</Muted>
+          <Muted style={{ marginBottom: 10 }}>{t('Requests in the next {n} days that share a meeting point with your area.', { n: num(meta.bookingMaxDaysAhead) })}</Muted>
           <Chips label={t('Your area')} value={areaId} onChange={setAreaId} options={meta.areas.map((a) => ({ value: a.id, label: a.name }))} />
           <Chips label={t('Destination')} value={destinationId ?? 0} onChange={(v) => setDestinationId(v === 0 ? null : v)}
             options={[{ value: 0, label: t('All') }, ...meta.destinations.map((d) => ({ value: d.id, label: d.name }))]} />

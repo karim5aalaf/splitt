@@ -39,7 +39,7 @@ function RequestCard({ r, onChanged }: { r: OwnRequest; onChanged: () => void })
       </Row>
       {r.status === 'open' && r.proposedCheckpoint ? (
         <>
-          <InfoRow label={t('Proposed checkpoint')} value={r.proposedCheckpoint.name} />
+          <InfoRow label={t('Proposed meeting point')} value={r.proposedCheckpoint.name} />
           {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} of {total}', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} /> : null}
         </>
       ) : null}

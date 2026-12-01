@@ -12,6 +12,7 @@ import { ensureCheckpointsNear, planPairPrecise } from './routePlanner.js';
 import { distFor, homePoint, pairPickupTimes, pickupOfRequest, pickupPoints, planJson, withPickups } from './pickupService.js';
 import { passengerPoint } from '../domain/checkpointSelector.js';
 import { notify } from './notificationService.js';
+import { time as clockText } from '../i18n/notifications.js';
 import { cancelByPassenger, createSharedRide, getRideOr404, openRideToDrivers } from './rideService.js';
 import { matchRequestView, ownRequestView, publicRequestView, rideView } from './views.js';
 import { assertCanPay, assertNoDebt } from './walletService.js';
@@ -95,7 +96,7 @@ function assertNoOverlap(passengerId, travelDate, arrivalTime, ignoreId = 0) {
   const clash = active.find((r) => Math.abs(minutesOfDay(r.arrival_time) - t) < config.passengerRequestGapMinutes);
   if (clash) {
     throw conflict('OVERLAPPING_REQUEST',
-      `You already have an active ride arriving at ${clash.arrival_time} that day. Cancel it first or pick a time at least ${config.passengerRequestGapMinutes} minutes apart.`);
+      `You already have an active ride arriving at ${clockText('en', clash.arrival_time)} that day. Cancel it first or pick a time at least ${config.passengerRequestGapMinutes} minutes apart.`);
   }
 }
 
@@ -572,7 +573,7 @@ export function acceptMatchRequest(user, id) {
     if (!cp?.is_active) {
       run("UPDATE match_requests SET status = 'cancelled', responded_at = ? WHERE id = ?", ts(), m.id);
       notify(requester.passenger_id, 'match_request_closed', { reason: 'checkpoint_unavailable' }, { matchRequestId: m.id });
-      return { error: conflict('CHECKPOINT_UNAVAILABLE', 'The proposed meeting checkpoint is no longer available. Ask the passenger to send a new request.') };
+      return { error: conflict('CHECKPOINT_UNAVAILABLE', 'The proposed meeting point is no longer available. Ask the passenger to send a new request.') };
     }
     const share = splitFare(m.proposed_total_fare).perPassenger + (m.target_extra ?? 0);
     assertCanPay(target.passenger_id, share);
@@ -593,7 +594,6 @@ export function acceptMatchRequest(user, id) {
         { checkpoint: created.checkpoint.name, date: target.travel_date, time: created.pickupTimeOf(r.passenger_id), seat: seatOf(r.passenger_id), share: created.shareOf(r.passenger_id) / 100 },
         { rideId: created.rideId });
     }
-    notify(requester.passenger_id, 'match_request_accepted', {}, { rideId: created.rideId, matchRequestId: m.id });
     // Drivers see the ride from 2 hours before pickup (the minute job opens it); in demo mode right away.
     if (config.relaxTripTimeGates) openRideToDrivers(created.rideId);
     return { rideId: created.rideId };

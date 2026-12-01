@@ -9,7 +9,7 @@ export default function AdminLayout() {
       tabs={[
         { name: 'index', title: 'Overview', icon: 'grid' },
         { name: 'people', title: 'Verification', icon: 'shield' },
-        { name: 'places', title: 'Checkpoints', icon: 'pin' },
+        { name: 'places', title: 'Meeting points', icon: 'pin' },
         { name: 'rides', title: 'Rides', icon: 'route' },
       ]}
     />

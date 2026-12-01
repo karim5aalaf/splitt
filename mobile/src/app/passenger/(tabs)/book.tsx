@@ -164,10 +164,10 @@ export default function Book() {
               <InfoRow label={t('Arrive by')} value={prettyTime(r.arrivalTime)} />
               {r.pickupTime ? <InfoRow label={t('Estimated pickup')} value={prettyTime(r.pickupTime)} strong /> : null}
               <InfoRow label={t('Destination')} value={r.destination.name} />
-              <InfoRow label={t('Proposed checkpoint')} value={cp?.name ?? '—'} />
+              <InfoRow label={t('Proposed meeting point')} value={cp?.name ?? '—'} />
               {cp?.lat != null && cp.lng != null ? <MiniMap lat={cp.lat} lng={cp.lng} label={cp.name} height={150} /> : null}
               {r.estimatedFare ? <InfoRow label={t('Estimated share')} value={t('{share} (total {total})', { share: egp(r.estimatedFare.perPassenger), total: egp(r.estimatedFare.total) })} strong /> : null}
-              <Muted style={{ marginTop: 6 }}>{t('The final checkpoint and fare are set when you match, and you will see them before you agree.')}</Muted>
+              <Muted style={{ marginTop: 6 }}>{t('The final meeting point and fare are set when you match, and you will see them before you agree.')}</Muted>
             </Card>
             <SectionTitle>{t('Passengers you can join right now')}</SectionTitle>
             {result.suggestedMatches.length === 0

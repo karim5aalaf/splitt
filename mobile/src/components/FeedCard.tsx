@@ -14,18 +14,22 @@ export function FeedCard({ item, myRequestId, onSent }: { item: FeedItem; myRequ
   const p = item.pairPreview;
 
   const ask = async () => {
+    // The card shows a quick estimate; before asking, get the exact meeting point, pickup and fare
+    // from real road routes, so what the passenger agrees to is what the ride will be.
+    const exact = await api.get<{ checkpoint: { name: string }; pickupTime: string; fare: FeedItem['pairPreview']['fare'] }>(
+      '/passenger/join-requests/preview', { targetRequestId: item.id, myRequestId });
     const ok = await confirm(
       t('Ask to share this ride?'),
-      t('Meeting checkpoint: {cp}\nPickup: {date} at {pickup}\nArrive by: {time}\nYour share: {share} (total {total})\n\n{name} must accept before the ride is confirmed.', {
-        cp: p.checkpoint.name, date: prettyDate(item.travelDate), pickup: prettyTime(p.pickupTime), time: prettyTime(item.arrivalTime),
-        share: egp(myShareOf(p.fare)), total: egp(p.fare.total), name: item.passenger.displayName,
+      t('Meeting point: {cp}\nPickup: {date} at {pickup}\nArrive by: {time}\nYour share: {share} (total {total})\n\n{name} must accept before the ride is confirmed.', {
+        cp: exact.checkpoint.name, date: prettyDate(item.travelDate), pickup: prettyTime(exact.pickupTime), time: prettyTime(item.arrivalTime),
+        share: egp(myShareOf(exact.fare)), total: egp(exact.fare.total), name: item.passenger.displayName,
       }),
       t('Send request'),
     );
     if (!ok) return;
     const jr = await api.post<JoinRequest>('/passenger/join-requests', { targetRequestId: item.id, myRequestId });
     setSent({ id: jr.id, status: jr.status });
-    notifyUser(t('Request sent'), t("We've asked {name}. You'll be notified when they reply.", { name: item.passenger.displayName }));
+    notifyUser(t('Request sent'), t('{name} will get your request. We will let you know when they reply.', { name: item.passenger.displayName }));
     onSent?.();
   };
 
@@ -47,7 +51,7 @@ export function FeedCard({ item, myRequestId, onSent }: { item: FeedItem; myRequ
         {item.womenOnly ? <Badge label={t('Women only')} tone="info" /> : null}
         {p.minutesFromMyTime ? <Badge label={t('{n} min from your time', { n: num(p.minutesFromMyTime) })} tone="warn" /> : null}
       </Row>
-      <InfoRow label={t('Meeting checkpoint')} value={p.checkpoint.name} />
+      <InfoRow label={t('Meeting point')} value={p.checkpoint.name} />
       <InfoRow label={p.fare.myExtra ? t('Your share') : t('Your share (50%)')} value={egp(myShareOf(p.fare))} strong />
       <DropoffNote info={p.dropoff} fare={p.fare} />
       <PairPickupNote pickup={p.pickup} />

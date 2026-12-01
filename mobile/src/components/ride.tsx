@@ -93,7 +93,7 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
   const c = ride.checkpoint;
   return (
     <Card>
-      <SectionTitle>{t('Meeting checkpoint')}</SectionTitle>
+      <SectionTitle>{t('Meeting point')}</SectionTitle>
       <H2>{c.name}</H2>
       {c.landmark ? <Muted>{c.landmark}</Muted> : null}
       {c.area ? <Muted>{c.area.name}</Muted> : null}
@@ -180,7 +180,7 @@ const EVENT_LABELS: Record<string, string> = {
   driver_accepted: 'Driver accepted',
   driver_declined: 'A driver declined',
   driver_withdrew: 'Driver withdrew',
-  trip_arrive: 'Driver arrived at checkpoint',
+  trip_arrive: 'Driver arrived at the meeting point',
   passenger_boarded: 'Passenger boarded',
   passenger_no_show: 'Passenger did not show up',
   trip_start: 'Trip started',

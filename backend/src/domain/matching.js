@@ -47,7 +47,7 @@ export function assertPairCompatible(requester, target, genders = {}, { destinat
 
 /** Human-readable explanations for checkpoint-selection failures. */
 export const GEO_REASON_MESSAGES = {
-  AREAS_NOT_COMPATIBLE: 'You are in different areas with no shared meeting checkpoint, so you cannot be matched.',
-  NO_CHECKPOINT_IN_AREA: 'There is no active meeting checkpoint in your area yet.',
-  NO_CHECKPOINT_WITHIN_REACH: 'No meeting checkpoint is close enough to both passengers.',
+  AREAS_NOT_COMPATIBLE: 'You are in different areas with no shared meeting point, so you cannot be matched.',
+  NO_CHECKPOINT_IN_AREA: 'There is no active meeting point in your area yet.',
+  NO_CHECKPOINT_WITHIN_REACH: 'No meeting point is close enough to both passengers.',
 };

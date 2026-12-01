@@ -139,7 +139,7 @@ export function withdrawRide(user, id, raw = {}) {
   tx(() => {
     const ride = getRideOr404(id);
     if (ride.driver_id !== user.id) throw forbidden('NOT_YOUR_RIDE', 'This ride is not assigned to you.');
-    if (ride.status !== 'driver_assigned') throw conflict('CANNOT_WITHDRAW', 'You can only withdraw before arriving at the checkpoint.');
+    if (ride.status !== 'driver_assigned') throw conflict('CANNOT_WITHDRAW', 'You can only withdraw before arriving at the meeting point.');
     run("UPDATE shared_rides SET status = 'awaiting_driver', driver_id = NULL, driver_assigned_at = NULL WHERE id = ?", ride.id);
     run('INSERT OR IGNORE INTO driver_ride_rejections (ride_id, driver_id, reason, created_at) VALUES (?, ?, ?, ?)',
       ride.id, user.id, reason ?? 'withdrew', ts());

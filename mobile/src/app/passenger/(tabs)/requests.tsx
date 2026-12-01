@@ -43,7 +43,7 @@ export default function Requests() {
         <Muted>{reputationText(j.otherPassenger.reputation)}</Muted>
         <InfoRow label={t('Destination')} value={j.destination.name} />
         <InfoRow label={t('When')} value={`${prettyDate(j.travelDate)} · ${t('Arrive by {time}', { time: prettyTime(j.arrivalTime) })}`} />
-        <InfoRow label={t('Meeting checkpoint')} value={j.proposedCheckpoint.name} />
+        <InfoRow label={t('Meeting point')} value={j.proposedCheckpoint.name} />
         <InfoRow label={t('You pay')} value={egp(myShareOf(j.fare))} strong />
         <DropoffNote info={j.dropoff} fare={j.fare} />
         <PairPickupNote pickup={j.pickup} />

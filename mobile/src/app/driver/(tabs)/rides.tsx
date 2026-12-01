@@ -29,7 +29,7 @@ export default function DriverRides() {
       </Row>
       <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text, marginTop: 8 }}>{r.checkpoint.name} {arrow()} {rideDestinationLabel(r)}</Text>
       <InfoRow label={t('Pickup')} value={prettyTime(r.pickupTime)} />
-      <InfoRow label={t('Be at checkpoint')} value={cairoTime(r.checkpointArrivalAt)} />
+      <InfoRow label={t('Be at the meeting point')} value={cairoTime(r.checkpointArrivalAt)} />
       <InfoRow label={t('Your earnings')} value={egp(r.fare.driverNet)} strong />
     </Card>
   );

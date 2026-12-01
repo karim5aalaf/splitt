@@ -32,7 +32,7 @@ const CLOSED_REASONS = {
   request_changed: { en: 'The passenger changed their pickup. You can ask again.', ar: 'غيّر الراكب طريقة ركوبه. يمكنك إرسال طلب جديد.' },
   withdrawn: { en: 'A passenger withdrew their request to share your ride.', ar: 'سحب أحد الركاب طلب مشاركة رحلتك.' },
   request_cancelled: { en: 'The other passenger cancelled their ride request.', ar: 'ألغى الراكب الآخر طلب رحلته.' },
-  checkpoint_unavailable: { en: 'The proposed meeting checkpoint is no longer available. Please send a new request.', ar: 'نقطة التجمع المقترحة لم تعد متاحة. من فضلك أرسل طلبًا جديدًا.' },
+  checkpoint_unavailable: { en: 'The proposed meeting point is no longer available. Please send a new request.', ar: 'نقطة التجمع المقترحة لم تعد متاحة. من فضلك أرسل طلبًا جديدًا.' },
 };
 
 const SKIP_REASONS = {
@@ -175,8 +175,8 @@ export const TEMPLATES = {
   },
   passenger_no_show: {
     en: (p) => p.charged
-      ? { title: 'No-show fee charged', body: `You did not come to the checkpoint again. As stated in the Terms, a no-show fee of ${money('en', p.share)} (your half of the fare) has been charged.` }
-      : { title: 'Warning: you missed your ride', body: 'The driver reported you did not come to the checkpoint. This time it is only a warning — from your next no-show, half of the fare will be charged.' },
+      ? { title: 'No-show fee charged', body: `You did not come to the meeting point again. As stated in the Terms, a no-show fee of ${money('en', p.share)} (your half of the fare) has been charged.` }
+      : { title: 'Warning: you missed your ride', body: 'The driver reported you did not come to the meeting point. This time it is only a warning — from your next no-show, half of the fare will be charged.' },
     ar: (p) => p.charged
       ? { title: 'تم احتساب رسوم عدم الحضور', body: `لم تحضر إلى نقطة التجمع مرة أخرى. وفقًا للشروط تم احتساب رسوم عدم حضور قدرها ${money('ar', p.share)} (نصف الأجرة).` }
       : { title: 'تنبيه: لم تحضر رحلتك', body: 'أبلغ السائق أنك لم تحضر إلى نقطة التجمع. هذه المرة مجرد تنبيه — ابتداءً من الغياب القادم سيتم احتساب نصف الأجرة عليك.' },

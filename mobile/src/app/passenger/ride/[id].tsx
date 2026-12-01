@@ -32,7 +32,7 @@ function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () =>
   return (
     <Card style={{ borderColor: colors.warn, borderWidth: 2 }}>
       <SectionTitle>{t('Your ride partner did not come')}</SectionTitle>
-      <Muted>{t('{name} did not arrive at the checkpoint. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
+      <Muted>{t('{name} did not arrive at the meeting point. You can continue alone by paying the full fare, or cancel the trip at no cost.', { name: partner?.name ?? '' })}</Muted>
       <InfoRow label={t('Full fare')} value={solo} strong />
       <InfoRow label={t('Instead of')} value={egp(myShareOf(ride.fare))} />
       {ride.soloDeadline ? <Muted>{t('Please decide before {time}, otherwise the driver may cancel the trip.', { time: cairoTime(ride.soloDeadline) })}</Muted> : null}
@@ -70,7 +70,7 @@ export default function PassengerRide() {
             : t("Drivers serving {area} can see your ride now. You'll be notified when one accepts.", { area: ride.checkpoint.area?.name ?? '' })}
         </Banner>
       ) : null}
-      {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{ride.mySeat?.pickupMode === 'home' ? t('Be ready at home a few minutes early.') : t('Be at the checkpoint a few minutes early.')}</Banner> : null}
+      {ride.status === 'driver_assigned' ? <Banner tone="good" title={t('Your ride is confirmed')}>{ride.mySeat?.pickupMode === 'home' ? t('Be ready at home a few minutes early.') : t('Be at the meeting point a few minutes early.')}</Banner> : null}
       {(() => {
         // Two pickups: tell the second passenger where the driver is.
         const mine = me ? ride.pickups.find((p) => p.passengerIds.includes(me.passengerId)) : undefined;
@@ -83,7 +83,7 @@ export default function PassengerRide() {
       <PassengerLateness ride={ride} onChanged={reload} />
       {me?.boardStatus === 'no_show' ? (
         me.noShowFee > 0
-          ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the checkpoint. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
+          ? <Banner tone="bad" title={t('No-show fee charged')}>{t('You did not come to the meeting point. A no-show fee of {fee} (half the fare) was charged, as this is not your first no-show.', { fee: egp(me.noShowFee) })}</Banner>
           : <Banner tone="warn" title={t('Warning: you missed this ride')}>{t('This time it is only a warning. From your next no-show, half of the fare will be charged.')}</Banner>
       ) : null}
       {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
