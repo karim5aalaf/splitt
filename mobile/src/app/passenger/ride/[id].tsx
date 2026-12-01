@@ -48,6 +48,37 @@ function PartnerNoShowChoice({ ride, onChanged }: { ride: Ride; onChanged: () =>
   );
 }
 
+/** Why the trip will not happen, what it cost (nothing) and what happens to the partner's request. */
+function EndedBanner({ ride }: { ride: Ride }) {
+  const partner = (ride.seating.find((s) => !s.isMe)?.name ?? '').split(' ')[0];
+  const reopened = ride.cancelledAt ? Date.parse(ride.cancelledAt) < Date.parse(ride.rematchUntil) : false;
+  switch (ride.statusReason) {
+    case 'partner_no_show': return <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner>;
+    case 'driver_no_show': return <Banner tone="info" title={t('Trip cancelled')}>{t('The driver did not come, so the trip was cancelled. You have not been charged.')}</Banner>;
+    case 'no_driver': return <Banner tone="info" title={t('No driver found')}>{t('No driver accepted this ride in time, so it was cancelled. You have not been charged.')}</Banner>;
+    default: break;
+  }
+  if (ride.cancelledBy === 'me') {
+    return (
+      <Banner tone="info" title={t('You cancelled this ride')}>
+        {t('You have not been charged.')} {reopened
+          ? t("{name}'s request was opened again so they can find someone else.", { name: partner })
+          : t('It was too late for {name} to find someone else, so their trip was cancelled too.', { name: partner })}
+      </Banner>
+    );
+  }
+  if (ride.cancelledBy === 'passenger') {
+    return (
+      <Banner tone="warn" title={t('Your partner cancelled')}>
+        {reopened
+          ? t('Your request was opened again so another passenger can join you. You find it under My trips.')
+          : t('It was too late to find you a new partner, so this trip is cancelled. You have not been charged.')}
+      </Banner>
+    );
+  }
+  return <Banner tone="info" title={t('Trip cancelled')}>{t('This trip will not take place. You have not been charged.')}</Banner>;
+}
+
 export default function PassengerRide() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
@@ -57,6 +88,7 @@ export default function PassengerRide() {
   const canCancel = ride.status === 'awaiting_driver' || ride.status === 'driver_assigned';
   const me = ride.seating.find((s) => s.isMe);
   const missed = me?.boardStatus === 'no_show';
+  const ended = ['cancelled', 'expired'].includes(ride.status);
   const mustChoose = ride.status === 'driver_arrived' && ride.soloStatus === 'pending' && !missed;
 
   return (
@@ -91,11 +123,11 @@ export default function PassengerRide() {
           </Banner>
           : <Banner tone="warn" title={t('Warning: you missed this ride')}>{t('This time it is only a warning. From your next no-show you pay your half of the fare, and a third within 90 days suspends your account.')}</Banner>
       ) : null}
-      {ride.status === 'cancelled' && ride.statusReason === 'partner_no_show' && me?.boardStatus !== 'no_show'
-        ? <Banner tone="info" title={t('Trip cancelled')}>{t('Your partner did not come, so the trip was cancelled. You have not been charged.')}</Banner> : null}
-      {/* Marked absent: the trip goes on without you, so only the outcome and the history are shown. */}
-      {missed ? <Timeline ride={ride} /> : null}
-      {missed ? null : <>
+      {ended && !missed ? <EndedBanner ride={ride} /> : null}
+      {/* Marked absent, or the trip will not happen: only the outcome and the history are shown. */}
+      {ended && !missed ? <PeopleCard ride={ride} viewer="passenger" /> : null}
+      {missed || ended ? <Timeline ride={ride} /> : null}
+      {missed || ended ? null : <>
       <RatePeople ride={ride} meId={user.id} onDone={reload} />
       {/* Once you're in the car (or the trip is over) the pickup details are no longer useful. */}
       {me?.boardStatus === 'boarded' && ride.status === 'in_progress' && ride.dropoffs?.find((d) => d.passengerIds.includes(me.passengerId))?.droppedAt
@@ -112,10 +144,15 @@ export default function PassengerRide() {
       <Timeline ride={ride} />
       {canCancel ? (
         <Button variant="danger" title={t('Cancel my seat')} onPress={async () => {
-          const ok = await confirm(t('Cancel this ride?'),
-            t("The shared ride will be cancelled. If it is still the booking day, your partner's request will reopen so they can find someone else."), t('Cancel ride'), true);
-          if (!ok) return;
-          await api.post(`/passenger/rides/${ride.id}/cancel`);
+          const partner = (ride.seating.find((s) => !s.isMe)?.name ?? '').split(' ')[0];
+          const canRematch = Date.now() < Date.parse(ride.rematchUntil);
+          const body = [t('You will not be charged.'),
+            canRematch ? t("{name}'s request opens again so they can find someone else.", { name: partner })
+              : t('It is too late for {name} to find someone else, so the trip is cancelled for them too.', { name: partner }),
+            ride.status === 'driver_assigned' ? t('The driver is told.') : '',
+            ride.status === 'driver_assigned' || !canRematch ? t('Cancelling this late counts against your reliability.') : ''].filter(Boolean).join(' ');
+          if (!(await confirm(t('Cancel your seat?'), body, t('Cancel my seat'), true))) return;
+          try { await api.post(`/passenger/rides/${ride.id}/cancel`); } catch (e) { notifyUser(t('Could not cancel'), errorMessage(e)); }
           await reload();
         }} />
       ) : null}

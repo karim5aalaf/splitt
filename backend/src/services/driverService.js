@@ -87,7 +87,7 @@ export function acceptRide(user, id) {
       throw forbidden('NOT_ELIGIBLE', 'This ride is outside your service areas or your vehicle does not fit the seating arrangement.');
     }
     if (one('SELECT 1 FROM driver_ride_rejections WHERE ride_id = ? AND driver_id = ?', ride.id, user.id)) {
-      throw conflict('ALREADY_DECLINED', 'You already declined this ride.');
+      throw conflict('ALREADY_DECLINED', 'You declined or withdrew from this ride, so it is now offered to other drivers.');
     }
     if (!visibleToDrivers(ride)) throw conflict('NOT_OPEN_YET', 'Rides open to drivers 2 hours before pickup.');
     if (acceptDeadline(ride) <= now()) throw conflict('TOO_LATE', 'It is too late to accept this ride.');

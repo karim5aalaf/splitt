@@ -211,6 +211,11 @@ export interface Ride {
   id: number;
   status: RideStatus;
   statusReason: string | null;
+  /** Who cancelled, seen from the viewer: 'me', 'driver' or the other 'passenger'. */
+  cancelledBy: 'me' | 'driver' | 'passenger' | null;
+  cancelledAt: string | null;
+  /** Until this time a cancelled partner's request reopens for someone else to join. */
+  rematchUntil: string;
   passengerCount: number;
   destination: Destination;
   /** The viewing passenger's own destination. */

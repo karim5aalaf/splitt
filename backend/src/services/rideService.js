@@ -165,8 +165,8 @@ export function cancelByPassenger(user, rideId, reason = 'Passenger cancelled') 
       driverNoShow(ride, { cancelledBy: user.id });
       return one('SELECT * FROM shared_rides WHERE id = ?', ride.id);
     }
-    run(`UPDATE shared_rides SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, status_reason = ? WHERE id = ?`,
-      ts(), user.id, reason, ride.id);
+    run(`UPDATE shared_rides SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, status_reason = 'passenger_cancelled' WHERE id = ?`,
+      ts(), user.id, ride.id);
     voidRide(ride.id);
     logEvent(ride.id, user.id, 'cancelled_by_passenger', reason);
 

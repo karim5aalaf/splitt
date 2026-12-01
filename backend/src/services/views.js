@@ -235,6 +235,10 @@ export function rideView(s, viewer) {
     id: s.id,
     status: s.status,
     statusReason: s.status_reason,
+    // Who cancelled, from the viewer's side, and until when a partner's request can still reopen.
+    cancelledBy: s.cancelled_by == null ? null : s.cancelled_by === viewer.id ? 'me' : s.cancelled_by === s.driver_id ? 'driver' : 'passenger',
+    cancelledAt: s.cancelled_at ?? null,
+    rematchUntil: matchingDeadline(s.travel_date, s.arrival_time).toISOString(),
     passengerCount: seats.length,
     destination: destination(s.destination_id),
     myDestination: mySeatRow ? destination(mySeatRow.destination_id ?? s.destination_id) : null,

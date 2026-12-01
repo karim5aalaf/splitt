@@ -225,8 +225,11 @@ export default function DriverRide() {
       <Timeline ride={ride} />
       {mine && ride.status === 'driver_assigned' ? (
         <Button variant="danger" title={t("I can't make this ride")} onPress={async () => {
-          if (!(await confirm(t('Withdraw from this ride?'), t('The passengers will be notified and the ride will be offered to other drivers.'), t('Withdraw'), true))) return;
-          await api.post(`/driver/rides/${ride.id}/withdraw`, {});
+          const late = Date.now() >= Date.parse(ride.departureAt) - 2 * 60 * 60 * 1000;
+          const body = t('The passengers will be notified and the ride will be offered to other drivers. You cannot take it back afterwards.')
+            + (late ? ` ${t('Pickup is less than 2 hours away, so this counts as a strike.')}` : '');
+          if (!(await confirm(t('Withdraw from this ride?'), body, t('Withdraw'), true))) return;
+          try { await api.post(`/driver/rides/${ride.id}/withdraw`, {}); } catch (e) { notifyUser(t('Could not withdraw'), errorMessage(e)); reload(); return; }
           router.replace('/driver/rides');
         }} />
       ) : null}

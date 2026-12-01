@@ -342,6 +342,20 @@ describe('matching rules and edge cases', () => {
     assert.equal((await as(api, t.ahmed).post(`/passenger/join-requests/${j.id}/accept`)).status, 200);
   });
 
+  it('an early cancellation does not lower reliability; one after a driver accepted does', async () => {
+    const first = await pair();
+    await as(api, t.mariam).post(`/passenger/rides/${first.ride.id}/cancel`);
+    const early = await as(api, t.ahmed).get(`/passenger/rides/${first.ride.id}`);
+    assert.equal(early.body.statusReason, 'passenger_cancelled');
+    assert.equal(early.body.cancelledBy, 'passenger');
+    assert.equal((await as(api, t.mariam).get('/me')).body.reputation.reliability, null, 'early cancel does not count');
+    const second = (await as(api, t.omar).post('/passenger/join-requests').send({ targetRequestId: first.a.id })).body;
+    const ride = (await as(api, t.ahmed).post(`/passenger/join-requests/${second.id}/accept`)).body;
+    await as(api, t.mahmoud).post(`/driver/rides/${ride.id}/accept`);
+    await as(api, t.omar).post(`/passenger/rides/${ride.id}/cancel`);
+    assert.equal((await as(api, t.omar).get('/me')).body.reputation.reliability, 0, 'cancelling after a driver accepted counts');
+  });
+
   it('driver withdrawal returns the ride to other drivers', async () => {
     const { ride } = await pair();
     await as(api, t.mahmoud).post(`/driver/rides/${ride.id}/accept`);

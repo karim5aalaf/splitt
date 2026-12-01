@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { all, one, run } from '../db/index.js';
+import { matchingDeadline } from '../domain/bookingRules.js';
 import { cairoClock } from '../domain/schedule.js';
 import { addMinutes, now } from '../lib/clock.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
@@ -32,10 +33,12 @@ export function reputation(userId) {
   } else {
     completed = one(`SELECT COUNT(*) AS n FROM ride_seats s JOIN shared_rides r ON r.id = s.ride_id
                      WHERE s.passenger_id = ? AND r.status = 'completed' AND s.board_status <> 'no_show'`, userId).n;
-    failed = one("SELECT COUNT(*) AS n FROM ride_seats WHERE passenger_id = ? AND board_status = 'no_show'", userId).n
-      // Cancelling because the partner or the driver did not come is allowed at no cost and does not count.
-      + one(`SELECT COUNT(*) AS n FROM shared_rides WHERE cancelled_by = ?
-             AND COALESCE(status_reason, '') NOT IN ('partner_no_show', 'all_no_show', 'driver_no_show')`, userId).n;
+    // Cancelling because the partner or the driver did not come is allowed at no cost and does not count.
+    // Nor does cancelling early: before a driver accepted and while the partner can still find someone else.
+    const lateCancels = all(`SELECT travel_date, arrival_time, cancelled_at, driver_id FROM shared_rides WHERE cancelled_by = ?
+             AND COALESCE(status_reason, '') NOT IN ('partner_no_show', 'all_no_show', 'driver_no_show')`, userId)
+      .filter((c) => c.driver_id || !c.cancelled_at || new Date(c.cancelled_at) >= matchingDeadline(c.travel_date, c.arrival_time)).length;
+    failed = one("SELECT COUNT(*) AS n FROM ride_seats WHERE passenger_id = ? AND board_status = 'no_show'", userId).n + lateCancels;
   }
   const total = completed + failed;
   return {

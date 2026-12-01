@@ -132,6 +132,10 @@ const REASON_LABELS: Record<string, string> = {
   all_no_show: 'neither passenger came',
   driver_no_show: 'the driver did not come',
   no_driver: 'no driver accepted this ride',
+  passenger_cancelled: 'a passenger cancelled',
+  // Older rides stored the reason as text.
+  'Passenger cancelled': 'a passenger cancelled',
+  'Passenger cancelled their booking': 'a passenger cancelled',
 };
 
 export function RideHeader({ ride }: { ride: Ride }) {
@@ -164,7 +168,9 @@ export function RideHeader({ ride }: { ride: Ride }) {
           ))}
         </View>
       ) : null}
-      {ride.statusReason ? <Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(REASON_LABELS[ride.statusReason] ?? ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
+      {/* "You cancelled" is explained in the banner below the header. */}
+      {ride.cancelledBy === 'me' && !ride.statusReason?.endsWith('no_show') ? null
+        : ride.statusReason ?<Muted style={{ marginTop: 6 }}>{t('Reason: {r}', { r: t(REASON_LABELS[ride.statusReason] ?? ride.statusReason.replace(/_/g, ' ')) })}</Muted> : null}
     </Card>
   );
 }
@@ -182,7 +188,8 @@ export function PeopleCard({ ride, viewer }: { ride: Ride; viewer: 'passenger' |
             <Muted>{t('Plate: {p}', { p: ride.driver.vehicle.plateNumber })}</Muted>
             {ride.driver.phone ? <Button small variant="ghost" title={t('Call {phone}', { phone: ride.driver.phone })} onPress={() => Linking.openURL(`tel:${ride.driver!.phone}`)} /> : null}
           </View>
-        ) : <Muted style={{ marginBottom: 10 }}>{t("No driver yet — we'll notify you as soon as one accepts.")}</Muted>
+        ) : ['cancelled', 'expired'].includes(ride.status) ? null
+          : <Muted style={{ marginBottom: 10 }}>{t("No driver yet — we'll notify you as soon as one accepts.")}</Muted>
       )}
       {ride.seating.filter((p) => !p.isMe).map((p) => (
         <View key={p.passengerId} style={{ marginBottom: 8 }}>
