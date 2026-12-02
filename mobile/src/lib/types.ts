@@ -272,6 +272,10 @@ export interface Ride {
   driverLateCancel?: boolean;
   acceptBy?: string;
   timeConflict?: boolean;
+  /** Passenger waiting to be picked up: where the driver is now (fresh positions only). */
+  driverLocation?: { lat: number; lng: number; at: string; distanceKm: number | null } | null;
+  /** Driver: the phone shares its position with waiting passengers from this time. */
+  shareLocationFrom?: string;
 }
 
 export interface NotificationItem {
@@ -295,4 +299,23 @@ export interface DriverChange {
   id: number; kind: 'license' | 'vehicle'; details: LicenseDetails & VehicleDetails;
   status: 'pending' | 'approved' | 'rejected'; note: string | null; createdAt: string; decidedAt: string | null;
   driver?: { id: number; name: string; phone: string }; current?: Partial<LicenseDetails & VehicleDetails>;
+}
+
+export type ReceiptLineKey = 'half_fare' | 'full_fare' | 'home_pickup' | 'extra_dropoff' | 'late_fee' | 'service_fee'
+  | 'passenger_paid' | 'no_show_fee' | 'bonus' | 'splitt_fee' | 'late_comp_paid';
+/** A completed trip's receipt (passenger) or trip statement (driver). Amounts in EGP. */
+export interface Receipt {
+  kind: 'passenger' | 'driver';
+  number: string; rideId: number; travelDate: string; startedAt: string | null; completedAt: string | null; distanceKm: number;
+  driver: { name: string; vehicle: string; plateNumber: string };
+  lines: { key: ReceiptLineKey; amount: number; name?: string; method?: PaymentMethod }[];
+  total: number;
+  passengerName?: string;
+  pickup?: { kind: 'home' | 'checkpoint'; name: string | null; time: string };
+  destination?: string;
+  paymentMethod?: PaymentMethod;
+  lateCompensation?: number;
+  pickupTime?: string;
+  cashCollected?: number;
+  feeStatus?: 'due' | 'settled' | null;
 }

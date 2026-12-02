@@ -25,8 +25,10 @@ type Pt = { lat: number; lng: number };
  *  - Otherwise: OpenStreetMap tiles stitched together — no key, works on iOS, Android and web.
  * Tapping the map opens directions in Google Maps.
  */
-export function MiniMap({ lat, lng, label, to, height = 170, zoom = 16 }: {
+export function MiniMap({ lat, lng, label, to, toKind = 'destination', height = 170, zoom = 16 }: {
   lat: number; lng: number; label: string; to?: Pt | null; height?: number; zoom?: number;
+  /** The second pin: the destination (green) or the driver's car (blue). */
+  toKind?: 'destination' | 'driver';
 }) {
   const { meta } = useSession();
   const [width, setWidth] = useState(0);
@@ -37,7 +39,7 @@ export function MiniMap({ lat, lng, label, to, height = 170, zoom = 16 }: {
   const a11y = t('Open directions to {place} in Google Maps', { place: label });
 
   if (useGoogle) {
-    const q = `c=${lat},${lng}${to ? `&d=${to.lat},${to.lng}` : ''}`;
+    const q = `c=${lat},${lng}${to ? `&${toKind === 'driver' ? 'p' : 'd'}=${to.lat},${to.lng}` : ''}`;
     return (
       <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={a11y} style={[st.box, { height }]}>
         <Image source={{ uri: `${API_URL}/maps/static?${q}` }} style={{ width: '100%', height }} resizeMode="cover" onError={() => setGoogleFailed(true)} />
@@ -66,7 +68,7 @@ export function MiniMap({ lat, lng, label, to, height = 170, zoom = 16 }: {
     }
   }
   const at = (p: Pt) => ({ left: lngToX(p.lng, z) - cx + width / 2, top: latToY(p.lat, z) - cy + height / 2 });
-  const pins = width > 0 ? [{ p: { lat, lng }, color: colors.danger }, ...(to ? [{ p: to, color: colors.good }] : [])] : [];
+  const pins = width > 0 ? [{ p: { lat, lng }, color: colors.danger }, ...(to ? [{ p: to, color: toKind === 'driver' ? colors.primary : colors.good }] : [])] : [];
 
   return (
     <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={a11y}

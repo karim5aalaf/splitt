@@ -230,12 +230,24 @@ export function updateDestination(id, raw) {
 }
 
 // ---------- Users & verification ----------
-export function listUsers({ status, role } = {}) {
+/**
+ * People for the admin. `q` searches every account (any status) by name, phone, national ID,
+ * email or account number; otherwise the list is filtered by status, newest first.
+ */
+export function listUsers({ status, role, q } = {}) {
   let sql = "SELECT * FROM users WHERE role <> 'admin' AND deleted_at IS NULL";
   const p = [];
-  if (status) { sql += ' AND verification_status = ?'; p.push(status); }
+  const term = String(q ?? '').trim().slice(0, 60);
+  if (term) {
+    const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    // Phone numbers and IDs are matched on digits only, so "010 1234" finds 0101234….
+    const digits = term.replace(/\D/g, '');
+    sql += ` AND (full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR CAST(id AS TEXT) = ?${digits.length >= 3 ? ' OR phone LIKE ? OR national_id LIKE ?' : ''})`;
+    p.push(like, like, term.replace(/^#/, ''));
+    if (digits.length >= 3) p.push(`%${digits}%`, `%${digits}%`);
+  } else if (status) { sql += ' AND verification_status = ?'; p.push(status); }
   if (role) { sql += ' AND role = ?'; p.push(role); }
-  sql += " ORDER BY CASE verification_status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 200";
+  sql += term ? ' ORDER BY full_name LIMIT 50' : " ORDER BY CASE verification_status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 200";
   return all(sql, ...p).map((u) => ({ ...profileView(u), nationalId: u.national_id, isActive: !!u.is_active }));
 }
 
@@ -254,7 +266,7 @@ export function setVerification(id, raw) {
     run('UPDATE users SET verification_status = ?, verification_note = ? WHERE id = ?', status, note ?? null, id);
     notify(u.id, 'verification_updated', { status, role: u.role, note }, { status });
   });
-  return listUsers().find((x) => x.id === Number(id));
+  return listUsers({ q: String(id) }).find((x) => x.id === Number(id));
 }
 
 export function getDocument(userId, docType) {

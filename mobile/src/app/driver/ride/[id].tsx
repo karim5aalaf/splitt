@@ -5,6 +5,7 @@ import { openInMaps } from '../../../components/MiniMap';
 import { DriverLateWarning, useNoShowAllowed, WaitingTimer } from '../../../components/lateness';
 import { firstStopLabel, rideDestinationLabel } from '../../../components/dropoff';
 import { PickupStopsCard } from '../../../components/pickup';
+import { LocationSharingNote, useShareDriverLocation } from '../../../components/liveLocation';
 import { FareBox, PeopleCard, RatePeople, ReportProblem, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
@@ -160,6 +161,8 @@ export default function DriverRide() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const { data: ride, error, loading, reload } = useLoader(() => api.get<Ride>(`/driver/rides/${id}`), [id]);
+  // On the way to the pickups: waiting passengers see where the car is.
+  const sharing = useShareDriverLocation(ride, !!ride && !!user && ride.driver?.id === user.id);
   if (error) return <Screen><ErrorState message={error} onRetry={reload} /></Screen>;
   if (!ride || !user) return <Screen><Loading /></Screen>;
   const mine = ride.driver?.id === user.id;
@@ -179,6 +182,7 @@ export default function DriverRide() {
     <Screen refreshing={loading} onRefresh={reload}>
       <RideHeader ride={ride} />
       {mine ? <NextStepCard ride={ride} onChanged={reload} /> : null}
+      <LocationSharingNote state={sharing} />
 
       {arrived && absent.length > 0 && !allAbsent && ride.soloStatus === 'pending' ? (
         <Banner tone="warn" title={t('Waiting for {name} to decide', { name: present?.name ?? '' })}
@@ -221,6 +225,9 @@ export default function DriverRide() {
       <SeatMap seating={ride.seating} />
       {/* A cancelled trip earns nothing (any no-show fee is shown with that passenger). */}
       {['cancelled', 'expired'].includes(ride.status) ? null : <FareBox fare={ride.fare} mode="driver" soloRide={ride.soloStatus === 'accepted'} />}
+      {mine && ride.status === 'completed' ? (
+        <Button variant="secondary" title={t('Trip statement')} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: String(ride.id) } })} />
+      ) : null}
       <PeopleCard ride={ride} viewer="driver" />
       <Timeline ride={ride} />
       {mine && ride.status === 'driver_assigned' ? (

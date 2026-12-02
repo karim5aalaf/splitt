@@ -423,3 +423,17 @@ CREATE TABLE IF NOT EXISTS driver_changes (
   decided_by  INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_driver_changes ON driver_changes (status, driver_id);
+
+-- Problems the phone and web app ran into (crashes and unexpected errors), so the team can fix them.
+CREATE TABLE IF NOT EXISTS app_errors (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  platform    TEXT NOT NULL,
+  app_version TEXT,
+  screen      TEXT,
+  message     TEXT NOT NULL,
+  stack       TEXT,
+  fatal       INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_app_errors_time ON app_errors (created_at);

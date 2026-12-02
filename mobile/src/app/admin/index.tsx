@@ -22,6 +22,8 @@ interface Tariff { baseFare: number; perKm: number; minFare: number; roundTo: nu
 interface Fee { id: number; rideId: number; driverId: number; driverName: string; amount: number; status: 'due' | 'settled' }
 interface Sos { id: number; rideId: number; user: { name: string; phone: string; role: string }; lat: number | null; lng: number | null; note: string | null; createdAt: string }
 interface Balance { driverId: number; name: string; balance: number }
+interface AppErrors { lastWeek: number; latest: { message: string; platform: string; screen: string | null; lastAt: string; count: number; people: number; crashed: boolean }[] }
+const PLATFORMS: Record<string, string> = { ios: 'iPhone', android: 'Android', web: 'Web' };
 
 export default function AdminOverview() {
   const { signOut } = useSession();
@@ -30,12 +32,13 @@ export default function AdminOverview() {
   const tariff = useLoader(() => api.get<Tariff>('/admin/tariff'));
   const sos = useLoader(() => api.get<Sos[]>('/admin/sos', { status: 'open' }));
   const balances = useLoader(() => api.get<Balance[]>('/admin/driver-balances'));
+  const appErrors = useLoader(() => api.get<AppErrors>('/admin/app-errors'));
   const [tf, setTf] = useState<Record<string, string>>({});
   useEffect(() => {
     if (tariff.data) setTf({ baseFare: String(tariff.data.baseFare), perKm: String(tariff.data.perKm), minFare: String(tariff.data.minFare), roundTo: String(tariff.data.roundTo) });
   }, [tariff.data]);
 
-  const reloadAll = () => Promise.all([stats.reload(), fees.reload(), sos.reload(), balances.reload()]);
+  const reloadAll = () => Promise.all([stats.reload(), fees.reload(), sos.reload(), balances.reload(), appErrors.reload()]);
   const dueByDriver = Object.values((fees.data ?? []).reduce<Record<number, { id: number; name: string; total: number; count: number }>>((acc, f) => {
     acc[f.driverId] ??= { id: f.driverId, name: f.driverName, total: 0, count: 0 };
     acc[f.driverId].total += f.amount;
@@ -119,6 +122,21 @@ export default function AdminOverview() {
             }} />
           </Row>
         ))}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t('App problems (last 7 days)')}</SectionTitle>
+        {appErrors.data && appErrors.data.lastWeek === 0 ? <Muted>{t('No crashes or errors reported by the app.')}</Muted> : null}
+        {appErrors.data?.latest.map((e) => (
+          <View key={`${e.platform}-${e.message}`} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line }}>
+            <Text style={{ color: e.crashed ? colors.danger : colors.text, fontWeight: '700' }} numberOfLines={2}>{e.message}</Text>
+            <Muted style={{ fontSize: 12 }}>
+              {[PLATFORMS[e.platform] ?? e.platform, e.screen, e.count === 1 ? t('once') : t('{n} times', { n: num(e.count) }),
+                e.people === 1 ? t('1 person') : e.people > 1 ? t('{n} people', { n: num(e.people) }) : null, cairoDateTime(e.lastAt)].filter(Boolean).join(' · ')}
+            </Muted>
+          </View>
+        ))}
+        {appErrors.data?.lastWeek ? <Muted style={{ marginTop: 6 }}>{t('Send these to your developer. With ALERT_WEBHOOK_URL set, each one also arrives in your team chat.')}</Muted> : null}
       </Card>
 
       <Card>

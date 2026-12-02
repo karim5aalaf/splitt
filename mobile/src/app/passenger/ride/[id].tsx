@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import React, { useCallback } from 'react';
 import { FareBox, PeopleCard, RatePeople, ReportProblem, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
 import { MyPickupCard } from '../../../components/pickup';
 import { PassengerLateness } from '../../../components/lateness';
+import { DriverOnTheWay, useDriverPositionRefresh } from '../../../components/liveLocation';
 import { WeeklyPartnerCard } from '../../../components/partner';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, InfoRow, Loading, Muted, notifyUser, Screen, SectionTitle } from '../../../components/ui';
 import { api, ApiError, errorMessage } from '../../../lib/api';
@@ -82,7 +83,10 @@ function EndedBanner({ ride }: { ride: Ride }) {
 export default function PassengerRide() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
-  const { data: ride, error, loading, reload } = useLoader(() => api.get<Ride>(`/passenger/rides/${id}`), [id]);
+  const { data: ride, error, loading, reload, setData } = useLoader(() => api.get<Ride>(`/passenger/rides/${id}`), [id]);
+  // While the driver is on the way: refresh quietly (no spinner) so the car's position stays current.
+  const quietRefresh = useCallback(() => { api.get<Ride>(`/passenger/rides/${id}`).then(setData).catch(() => {}); }, [id, setData]);
+  useDriverPositionRefresh(ride, quietRefresh);
   if (error) return <Screen><ErrorState message={error} onRetry={reload} /></Screen>;
   if (!ride || !user) return <Screen><Loading /></Screen>;
   const canCancel = ride.status === 'awaiting_driver' || ride.status === 'driver_assigned';
@@ -113,6 +117,7 @@ export default function PassengerRide() {
           <Banner tone="info" title={t('Your driver is on the way')}>{t('The driver is collecting your partner first, then comes to you. Be ready by {time}.', { time: cairoTime(ride.passengerArriveBy) })}</Banner>
         );
       })()}
+      <DriverOnTheWay ride={ride} />
       <PassengerLateness ride={ride} onChanged={reload} />
       {me?.boardStatus === 'no_show' ? (
         me.noShowFee > 0
@@ -138,6 +143,9 @@ export default function PassengerRide() {
           : <MyPickupCard ride={ride} onChanged={reload} />}
       <SafetyActions ride={ride} viewer="passenger" onChanged={reload} />
       {ride.mySeat ? <FareBox fare={ride.fare} mode="passenger" paymentMethod={ride.mySeat.paymentMethod} myShare={ride.mySeat.fareShare} homeFare={ride.mySeat.homeFare} lateFee={ride.mySeat.lateFee} lateComp={ride.mySeat.driverLateComp} /> : null}
+      {ride.status === 'completed' && me?.boardStatus === 'boarded' ? (
+        <Button variant="secondary" title={t('View receipt')} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: String(ride.id) } })} />
+      ) : null}
       <SeatMap seating={ride.seating} />
       <PeopleCard ride={ride} viewer="passenger" />
       <WeeklyPartnerCard ride={ride} />

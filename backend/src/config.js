@@ -22,6 +22,9 @@ export const config = {
   support: { phone: env.SUPPORT_PHONE ?? '', whatsapp: env.SUPPORT_WHATSAPP ?? '', email: env.SUPPORT_EMAIL ?? '' },
   // Drivers are reminded this many days before their driving licence expires.
   licenseReminderDays: 14,
+  // The driver's live position is shown to waiting passengers from this long before pickup, and is
+  // hidden when it is older than freshMinutes (the driver closed the app or lost signal).
+  liveLocation: { leadMinutes: 60, freshMinutes: 5 },
 
   // No-show policy (owner decision): the passenger who came decides within this many minutes
   // whether to travel alone and pay the full fare; otherwise the driver may cancel.

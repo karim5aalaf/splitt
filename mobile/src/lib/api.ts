@@ -66,6 +66,8 @@ export class ApiError extends Error {
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 export const setAuthToken = (t: string | null) => { authToken = t; };
+/** The signed-in person's token (crash reports say which account had the problem). */
+export const getAuthToken = () => authToken;
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
 let onLegalRequired: (() => void) | null = null;
 /** Called when the server says updated legal documents must be accepted first. */

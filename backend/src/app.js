@@ -28,6 +28,8 @@ import * as partners from './services/partnerService.js';
 import * as account from './services/accountService.js';
 import * as support from './services/supportService.js';
 import * as driverChanges from './services/driverChangeService.js';
+import * as appErrors from './services/appErrorService.js';
+import { rideReceipt } from './services/receiptService.js';
 import { legalDoc, listLegalDocs } from './legal/index.js';
 import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
@@ -196,6 +198,16 @@ export function createApp() {
     testMode: !config.isProduction,
     support: support.supportContacts(),
   }));
+  // Crash and error reports from the phone and web app (signed in or not).
+  const errorLimiter = createLimiter({ windowMs: 3_600_000, max: 30 });
+  app.post('/app-errors', (req, res) => {
+    if (!errorLimiter.hit(clientIp(req))) return res.status(429).json({ error: { code: 'TOO_MANY_REPORTS', message: 'Too many reports.' } });
+    let userId = null;
+    const header = req.headers.authorization ?? '';
+    if (header.startsWith('Bearer ')) { try { userId = auth.verifyToken(header.slice(7)).sub ?? null; } catch { /* expired: report anyway */ } }
+    if (userId && !one('SELECT 1 FROM users WHERE id = ?', userId)) userId = null;
+    res.status(201).json(appErrors.recordAppError(req.body, userId));
+  });
   app.get('/areas/nearest', (req, res) => res.json(nearestArea(Number(req.query.lat), Number(req.query.lng))));
   app.get('/checkpoints/:id/photo', (req, res) => {
     const c = admin.getCheckpointPhoto(id(req));
@@ -225,6 +237,10 @@ export function createApp() {
   me.use((req, res, next) => (ME_PATHS.test(req.path) ? authenticate(req, res, next) : next('router')));
   me.get('/me', (req, res) => res.json(auth.profileView(req.user)));
   me.patch('/me', (req, res) => res.json(auth.updateProfile(req.user, req.body)));
+  // New password (signs out the other phones), new phone number (SMS code to the new number).
+  me.post('/me/password', limitAuth, (req, res) => res.json(account.changePassword(req.user, req.body)));
+  me.post('/me/phone/code', limitAuth, async (req, res) => res.json(await account.requestPhoneChange(req.user, req.body, { ip: clientIp(req) })));
+  me.post('/me/phone', limitAuth, (req, res) => res.json(account.confirmPhoneChange(req.user, req.body)));
   // Delete my account: what stops it now, then the deletion itself (password required).
   me.get('/me/deletion', (req, res) => res.json({ blockers: account.deletionBlockers(req.user) }));
   me.post('/me/delete', (req, res) => res.json(account.deleteAccount(req.user, req.body)));
@@ -279,6 +295,7 @@ export function createApp() {
   me.get('/wallet', (req, res) => res.json(wallet.walletView(req.user)));
   me.post('/wallet/topups', (req, res) => res.status(201).json(wallet.topUp(req.user, req.body)));
   me.post('/rides/:id/ratings', (req, res) => res.status(201).json(safety.rateRide(req.user, id(req), req.body)));
+  me.get('/rides/:id/receipt', (req, res) => res.json(rideReceipt(req.user, id(req))));
   me.post('/rides/:id/sos', (req, res) => res.status(201).json(safety.raiseSos(req.user, id(req), req.body)));
   // "Where to?" / "Where from?" search (Google or OpenStreetMap), and choosing a result.
   me.get('/places/search', async (req, res) => res.json(await places.searchPlaces(req.user, req.query)));
@@ -340,6 +357,8 @@ export function createApp() {
     res.status(201).json(driverChanges.submitChange(req.user, req.params.kind, req.body, req.file?.buffer)));
   d.post('/changes/:id/cancel', (req, res) => res.json(driverChanges.cancelChange(req.user, id(req))));
   d.get('/rides/:id', (req, res) => res.json(driver.getRide(req.user, id(req))));
+  // Live position on the way to the pickups (shown to the passengers who are waiting).
+  d.post('/rides/:id/location', (req, res) => res.json(driver.shareLocation(req.user, id(req), req.body)));
   d.post('/rides/:id/accept', (req, res) => res.json(driver.acceptRide(req.user, id(req))));
   d.post('/rides/:id/reject', (req, res) => res.json(driver.rejectRide(req.user, id(req), req.body)));
   d.post('/rides/:id/withdraw', (req, res) => res.json(driver.withdrawRide(req.user, id(req), req.body)));
@@ -405,6 +424,7 @@ export function createApp() {
     res.set('Cache-Control', 'no-store').type(doc.mimeType).send(doc.content);
   });
   a.post('/driver-changes/:id/decide', (req, res) => res.json(driverChanges.decideChange(req.user, id(req), req.body)));
+  a.get('/app-errors', (_req, res) => res.json(appErrors.recentAppErrors()));
   a.get('/tariff', (_req, res) => res.json(admin.getTariffView()));
   a.put('/tariff', (req, res) => res.json(admin.updateTariff(req.body)));
   app.use('/admin', a);

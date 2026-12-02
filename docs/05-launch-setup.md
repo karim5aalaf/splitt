@@ -13,7 +13,7 @@ This is the technical checklist for putting Splitt on a real server. The busines
 | **ID documents** | Uploads are checked by their real content (JPG, PNG, WEBP or PDF) and encrypted (AES-256-GCM) before they reach the disk. Only an admin can open them, and they are never cached. Replaced files are deleted. Files uploaded before encryption are encrypted at the next start. |
 | **Browser security** | Security headers are set. Only the websites listed in `CORS_ORIGINS` can call the API. |
 | **Production check** | With `NODE_ENV=production` the server **refuses to start** and lists what to fix if anything is unsafe: missing secrets, test SMS, fake payments, demo mode, open CORS or no error alerts. |
-| **Error alerts** | Server errors, crashes and failed background jobs are posted to `ALERT_WEBHOOK_URL` (Slack or Discord), at most once per 10 minutes per problem. |
+| **Error alerts** | Server errors, crashes and failed background jobs are posted to `ALERT_WEBHOOK_URL` (Slack or Discord), at most once per 10 minutes per problem. Crashes in the phone and web app are reported too, and listed on the admin Overview (App problems). |
 | **Backups** | A copy of the database is made every 24 hours and the newest 14 are kept. `npm run backup` makes one now. |
 | **Push notifications** | Phones register when you sign in and unregister when you sign out. Tapping a notification opens the right screen, and dead tokens are removed automatically. |
 | **Cash-only mode** | `PAYMENT_PROVIDER=disabled` turns off the wallet and top-ups. Admins record cash paid for no-show charges with **People → Cash received**. |

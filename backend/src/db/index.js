@@ -40,6 +40,9 @@ function renameColumns(d) {
 
 /** Columns added after the first release. ADD COLUMN is idempotent here: we skip existing ones. */
 const MIGRATIONS = [
+  ['shared_rides', 'driver_lat', 'REAL'], // the driver's live position on the way to the pickups
+  ['shared_rides', 'driver_lng', 'REAL'],
+  ['shared_rides', 'driver_located_at', 'TEXT'],
   ['users', 'deleted_at', 'TEXT'], // the person deleted their account (details removed, records kept)
   ['driver_profiles', 'license_reminded', 'TEXT'], // '<expiry>:soon' / '<expiry>:expired' once told
   ['notifications', 'params', 'TEXT'], // raw values, so an alert can be shown again in another language

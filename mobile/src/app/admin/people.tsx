@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge, Banner, Button, Card, Chips, colors, confirm, Empty, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../components/ui';
 import { api, errorMessage, openAdminFile, openDocument } from '../../lib/api';
@@ -74,6 +74,12 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
         <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{u.fullName}</Text>
         <Badge label={u.role === 'driver' ? t('Driver') : t('Passenger')} tone="info" />
       </Row>
+      <Row style={{ marginTop: 4 }}>
+        <Badge label={u.verificationStatus === 'approved' ? t('Verified') : u.verificationStatus === 'rejected' ? t('Rejected') : t('Pending review')}
+          tone={u.verificationStatus === 'approved' ? 'good' : u.verificationStatus === 'rejected' ? 'bad' : 'warn'} />
+        {u.isActive === false ? <Badge label={t('Suspended')} tone="bad" /> : null}
+        <Muted style={{ fontSize: 12 }}>{t('Account #{id}', { id: u.id })}</Muted>
+      </Row>
       {u.reputation ? <Muted>{reputationText(u.reputation)}</Muted> : null}
       <InfoRow label={t('Phone')} value={u.phone} />
       <InfoRow label={t('National ID')} value={u.nationalId ?? u.nationalIdMasked} />
@@ -117,6 +123,16 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
         {u.verificationStatus !== 'approved' ? <Button style={{ flex: 1 }} small title={t('Approve')} disabled={docsMissing} onPress={() => decide('approved')} /> : null}
       </Row>
       {u.verificationStatus !== 'approved' && docsMissing ? <Muted>{t('You can approve once every required document is uploaded.')}</Muted> : null}
+      <Button small variant="ghost" style={{ marginTop: 6, alignSelf: 'flex-start' }}
+        title={u.isActive === false ? t('Reactivate account') : t('Suspend account')}
+        onPress={async () => {
+          const suspend = u.isActive !== false;
+          const ok = await confirm(suspend ? t('Suspend {name}?', { name: u.fullName }) : t('Reactivate {name}?', { name: u.fullName }),
+            suspend ? t('They are signed out and cannot sign in, book or drive until you reactivate the account.') : t('They can sign in and use Splitt again.'),
+            suspend ? t('Suspend account') : t('Reactivate account'), suspend);
+          if (!ok) return;
+          try { await api.post(`/admin/users/${u.id}/active`, { active: !suspend }); onChanged(); } catch (e) { notifyUser(t('Could not save'), errorMessage(e)); }
+        }} />
     </Card>
   );
 }
@@ -171,15 +187,40 @@ function DriverUpdates({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+/** Search box: waits until typing pauses, so each letter doesn't start a new search. */
+function useDebounced(value: string, ms = 350) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const h = setTimeout(() => setV(value), ms); return () => clearTimeout(h); }, [value, ms]);
+  return v;
+}
+
 export default function AdminPeople() {
   const [filter, setFilter] = useState<Filter>('pending');
+  const [query, setQuery] = useState('');
+  const q = useDebounced(query.trim());
+  const searching = q.length >= 2;
   const { data, error, loading, reload } = useLoader(
-    () => (filter === 'strikes' || filter === 'updates' ? Promise.resolve([] as Profile[]) : api.get<Profile[]>('/admin/users', { status: filter })), [filter]);
+    () => (searching ? api.get<Profile[]>('/admin/users', { q })
+      : filter === 'strikes' || filter === 'updates' ? Promise.resolve([] as Profile[]) : api.get<Profile[]>('/admin/users', { status: filter })), [filter, q]);
   const label = { pending: t('Pending'), updates: t('Licence & car'), approved: t('Approved'), rejected: t('Rejected'), strikes: t('Strikes') };
   const updates = useLoader(() => api.get<DriverChange[]>('/admin/driver-changes'));
   const waiting = updates.data?.length ?? 0;
   return (
     <Screen refreshing={loading} onRefresh={reload}>
+      <Field label={t('Find a person')} placeholder={t('Name, phone, national ID or account number')} value={query} onChangeText={setQuery}
+        autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
+      {searching ? (
+        <>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <Muted>{data ? (data.length === 50 ? t('First 50 results. Type more to narrow it down.') : data.length === 1 ? t('1 person found') : t('{n} people found', { n: data.length })) : ' '}</Muted>
+            <Button small variant="ghost" title={t('Clear')} onPress={() => setQuery('')} />
+          </Row>
+          {error ? <ErrorState message={error} onRetry={reload} /> : null}
+          {data && data.length === 0 ? <Empty icon="users" title={t('Nobody found')} body={t('Check the spelling, or search by phone number.')} /> : null}
+          {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
+        </>
+      ) : null}
+      {searching ? null : <>
       <Chips value={filter} onChange={setFilter} options={(['pending', 'updates', 'approved', 'rejected', 'strikes'] as const).map((v) => ({ value: v, label: v === 'updates' && waiting ? `${label[v]} (${waiting})` : label[v] }))} />
       {filter === 'pending' && waiting ? (
         <Banner tone="info" title={t('Licence and car updates to check: {n}', { n: waiting })}
@@ -193,8 +234,10 @@ export default function AdminPeople() {
             ? <Empty icon="check" title={t('All caught up')} body={t('Nobody is waiting for approval.')} />
             : <Empty icon="users" title={t('No accounts here')} />) : null}
           {data?.map((u) => <UserCard key={u.id} u={u} onChanged={reload} />)}
+          {data?.length === 200 ? <Muted>{t('Showing the newest 200. Use the search above to find anyone else.')}</Muted> : null}
         </>
       )}
+      </>}
     </Screen>
   );
 }

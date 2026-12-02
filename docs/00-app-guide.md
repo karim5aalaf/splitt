@@ -31,6 +31,8 @@ The app works in **English and Arabic** (right-to-left), on phones (iPhone and A
 
 Also available: sign in, forgot password (SMS code), and admin sign-in with a second SMS code in production.
 
+**Profile → Change phone number or password:** a new password needs the current one, and every other phone is signed out. A new phone number needs the password and the SMS code sent to the new number. The person gets an alert after each change.
+
 ## 2. Booking a trip (passenger)
 
 On **Book**:
@@ -68,7 +70,8 @@ On **Book**:
 - If still no driver **30 minutes before pickup**, the ride is cancelled, both passengers are told, and nobody pays.
 - A driver cannot take two rides whose times overlap.
 - **On the trip, one step at a time:** the screen always shows the next step with directions: go to pickup 1 → "I've arrived" → mark who got in (**Boarded** / **No-show**) → pickup 2 (if any) → drop-off 1 (if two) → **Complete trip**. Each passenger is told when the driver reaches *their* pickup; a home passenger sees "Your driver is on the way" while the partner is collected first.
-- **Earnings:** each trip's fare, the EGP 5 Splitt fee, any bonus, and the total.
+- **Earnings:** each trip's fare, the EGP 5 Splitt fee, any bonus, and the total. Tap a trip for its **trip statement** (what each passenger paid, no-show fees, bonus, the fee, lateness paid to passengers, what the driver keeps).
+- **Live position:** while the trip screen is open, from an hour before pickup until everyone is in the car, the driver's phone shares the car's position every 20 seconds. Only the passengers still waiting see it ("About 1.5 km from your pickup", on a small map). It disappears once they are in the car, or after 5 minutes without an update.
 - **Licence and car:** a driver can only accept rides on days their driving licence is still valid. They are reminded 14 days before it ends and when it has ended. **Profile → Renew licence or change car** sends the new licence (or the new car's details and vehicle licence) with a photo; the driver keeps driving with the current details until an admin approves.
 
 ## 5. Money
@@ -76,6 +79,7 @@ On **Book**:
 - **Fare:** EGP 25 start + **EGP 6 per km**, minimum EGP 60 (the admin can change these). The shared fare is split exactly **half and half**. Each passenger adds only their own extras: home pickup, a farther second drop-off, and late fees. All extras go to the driver and are shown before anyone agrees.
 - **Paying:** cash to the driver, or from the **Splitt wallet**. The wallet is topped up in the app (test mode for now; a real payment gateway is still to be connected). The share is reserved when the ride is confirmed and paid when the trip is completed.
 - **Splitt's income:** a fixed **EGP 5 per completed ride**, paid by the driver. Passengers pay no service fee.
+- **Receipts:** after a completed trip, each passenger can open a receipt (half the fare, their own extras, any late fee, no service fee, how they paid) and share it or save it as a PDF.
 
 ## 6. Lateness, no-shows and strikes
 
@@ -114,9 +118,10 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 ## 9. Admin
 
 - **Overview:** numbers at a glance.
-- **People:** approve or reject passengers and drivers after viewing their documents; suspend accounts.
+- **People:** approve or reject passengers and drivers after viewing their documents. **Find a person** searches every account by name, phone, national ID or account number. Suspend an account or reactivate it.
 - **Places:** areas, which areas are neighbours, meeting points (with photos), destinations, and the fare settings. **Import for all areas** finds well-known public places in every area at once (malls, stations, mosques, pharmacies, banks, schools, squares); new ones work straight away and are marked "To review" (Looks good / Disable).
 - **Rides:** every ride with its status, passengers, driver and money.
+- **App problems:** crashes and errors from the phone and web app, last 7 days, on the Overview (also sent to the team chat when `ALERT_WEBHOOK_URL` is set). When a screen crashes the person sees "Something went wrong" with Try again, instead of a blank screen.
 - **Support:** messages from Help & support, waiting ones first; answer in the app (the person gets an alert) and close them when solved.
 - **Verification → Licence & car:** renewed licences and new cars, shown as "before → after" with the new photo; approve, or reject with a note.
 
@@ -141,6 +146,7 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 7 | Import many more meeting points for all areas | ✅ Done and on GitHub |
 | 8 | Updated legal texts (EN + AR, new versions to accept), Arabic everywhere, updated Test Run checklist, final checks | ✅ Done and on GitHub |
 | 9 | Delete account, Help & support (with admin inbox), drivers' licence expiry and licence/car updates | ✅ Done and on GitHub |
+| 10 | Change phone and password, admin search and suspend, crash reports, the driver's live position, receipts and trip statements | ✅ Done and on GitHub |
 
 ## Still needed outside the app (before a public launch)
 

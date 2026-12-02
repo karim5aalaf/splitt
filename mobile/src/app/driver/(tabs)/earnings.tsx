@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React from 'react';
 import { Text } from 'react-native';
 import { Badge, Card, colors, Empty, ErrorState, InfoRow, Loading, Muted, Row, Screen, SectionTitle } from '../../../components/ui';
@@ -36,7 +37,8 @@ export default function DriverEarnings() {
           <SectionTitle>{t('Completed rides')}</SectionTitle>
           {data.rides.length === 0 ? <Empty icon="cash" title={t('No completed rides yet')} /> : null}
           {data.rides.map((r) => (
-            <Card key={r.rideId}>
+            // Tap a ride for its trip statement (what each passenger paid, the fee, what you kept).
+            <Card key={r.rideId} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: String(r.rideId) } })}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text style={{ fontWeight: '700', color: colors.text }}>{prettyDate(r.travelDate)} · {prettyTime(r.pickupTime)}</Text>
                 <Badge label={r.feeStatus === 'due' ? t('Fee due') : t('Fee settled')} tone={r.feeStatus === 'due' ? 'warn' : 'good'} />
@@ -44,6 +46,7 @@ export default function DriverEarnings() {
               <InfoRow label={t('Fare')} value={egp(r.total)} />
               <InfoRow label={t('Fee')} value={`− ${egp(r.fee)}`} />
               <InfoRow label={t('Net')} value={egp(r.net)} strong />
+              <Muted style={{ fontSize: 12 }}>{t('Tap for the trip statement')}</Muted>
             </Card>
           ))}
         </>

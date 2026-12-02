@@ -284,6 +284,14 @@ export const TEMPLATES = {
     en: () => ({ title: 'Your driving licence has expired', body: 'You cannot accept rides until you update your renewed licence in Profile.' }),
     ar: () => ({ title: 'انتهت رخصة القيادة', body: 'لا يمكنك قبول رحلات حتى تحدّث رخصتك المجددة من الملف الشخصي.' }),
   },
+  password_changed: {
+    en: () => ({ title: 'Your password was changed', body: 'Other phones were signed out. If this was not you, reset your password and contact Splitt support.' }),
+    ar: () => ({ title: 'تم تغيير كلمة المرور', body: 'تم تسجيل الخروج من الأجهزة الأخرى. إذا لم تكن أنت، أعد تعيين كلمة المرور وتواصل مع دعم Splitt.' }),
+  },
+  phone_changed: {
+    en: (p) => ({ title: 'Your phone number was changed', body: `You now sign in with the number ending in ${p.last}. If this was not you, contact Splitt support.` }),
+    ar: (p) => ({ title: 'تم تغيير رقم الهاتف', body: `ستسجل الدخول الآن بالرقم المنتهي بـ ${p.last}. إذا لم تكن أنت، تواصل مع دعم Splitt.` }),
+  },
   sos_alert: {
     en: (p) => ({ title: '🚨 SOS on ride #' + p.rideId, body: `${p.name} pressed SOS. ${p.note ?? ''}`.trim() }),
     ar: (p) => ({ title: '🚨 استغاثة في الرحلة رقم ' + p.rideId, body: `${p.name} ضغط زر الاستغاثة. ${p.note ?? ''}`.trim() }),

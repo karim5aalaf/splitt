@@ -350,6 +350,7 @@ export function ProfileScreen() {
         <InfoRow label={t('Date of birth')} value={user.dateOfBirth} />
         <InfoRow label={t('National ID')} value={user.nationalIdMasked} />
         {user.homeArea ? <InfoRow label={t('Home area')} value={user.homeArea.name} /> : null}
+        <Button small variant="secondary" title={t('Change phone number or password')} style={{ marginTop: 10 }} onPress={() => router.push({ pathname: '/security' })} />
       </Card>
       {user.driver ? (
         <Card>

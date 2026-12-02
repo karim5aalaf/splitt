@@ -169,6 +169,28 @@ function getOwnActiveRide(user, id) {
   return ride;
 }
 
+const positionSchema = z.object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) });
+
+/**
+ * The driver's phone sends its position while the trip screen is open, so waiting passengers see
+ * the car coming. Only from an hour before pickup until the last passenger is in the car; at other
+ * times nothing is stored ({ shared: false }).
+ */
+export function shareLocation(user, rideId, raw) {
+  assertApprovedDriver(user);
+  const { lat, lng } = positionSchema.parse(raw);
+  const ride = getOwnActiveRide(user, rideId);
+  // Demo server: trips are tried at any time, so the position is shared at any time too.
+  const from = config.relaxTripTimeGates ? new Date(0) : addMinutes(new Date(ride.departure_at), -config.liveLocation.leadMinutes);
+  const waiting = one("SELECT 1 FROM ride_seats WHERE ride_id = ? AND board_status = 'pending'", ride.id);
+  if (!ACTIVE.includes(ride.status) || now() < from || !waiting) {
+    if (ride.driver_lat != null) run('UPDATE shared_rides SET driver_lat = NULL, driver_lng = NULL, driver_located_at = NULL WHERE id = ?', ride.id);
+    return { shared: false };
+  }
+  run('UPDATE shared_rides SET driver_lat = ?, driver_lng = ?, driver_located_at = ? WHERE id = ?', lat, lng, ts(), ride.id);
+  return { shared: true };
+}
+
 /** At the checkpoint: confirm a passenger as boarded or no-show (rules in noShowService). */
 export function markPassenger(user, rideId, passengerId, outcome) {
   assertApprovedDriver(user);
@@ -293,6 +315,7 @@ export function tripAction(user, id, action) {
       // Each passenger pays exactly 50% (cash or wallet); the platform takes its fixed EGP 5 from the driver.
       // Only boarded seats are paid now; a no-show seat keeps 'void' (warning) or 'paid' (no-show fee charged).
       run("UPDATE ride_seats SET payment_status = 'paid' WHERE ride_id = ? AND board_status = 'boarded'", ride.id);
+      run('UPDATE shared_rides SET driver_lat = NULL, driver_lng = NULL, driver_located_at = NULL WHERE id = ?', ride.id);
       const { feeFromWallet } = settleRide({ ...ride, driver_id: user.id }, seats);
       run('INSERT INTO platform_fees (ride_id, driver_id, amount, status, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?)',
         ride.id, user.id, PLATFORM_FEE_PIASTERS, feeFromWallet ? 'settled' : 'due', ts(), feeFromWallet ? ts() : null);

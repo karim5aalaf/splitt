@@ -7,7 +7,7 @@ import { addMinutes } from '../lib/clock.js';
 import { myRatingsFor, reputation } from './safetyService.js';
 import { pairPickupTimes } from './pickupService.js';
 import { now } from '../lib/clock.js';
-import { round2 } from '../lib/geo.js';
+import { haversineKm, round2 } from '../lib/geo.js';
 
 /** D23: before a ride is confirmed, other passengers only see first name + last initial. */
 export function displayName(fullName) {
@@ -178,6 +178,24 @@ function vehicleView(driverId) {
   };
 }
 
+/**
+ * Where the driver is, for a passenger still waiting to be picked up: only during the ride, from
+ * an hour before pickup, and only while the position is fresh. Nobody else sees it.
+ */
+function liveDriverLocation(s, seat, pickups) {
+  if (!seat || seat.board_status !== 'pending' || s.driver_lat == null || !s.driver_located_at) return null;
+  if (!['driver_assigned', 'driver_arrived', 'in_progress'].includes(s.status)) return null;
+  if (now() - new Date(s.driver_located_at) > config.liveLocation.freshMinutes * 60_000) return null;
+  const stop = pickups.find((p) => p.passengerIds.includes(seat.passenger_id));
+  const here = { lat: s.driver_lat, lng: s.driver_lng };
+  return {
+    ...here,
+    at: s.driver_located_at,
+    // Straight-line distance to this passenger's pickup.
+    distanceKm: stop?.lat != null ? round2(haversineKm(here, { lat: stop.lat, lng: stop.lng })) : null,
+  };
+}
+
 const CONFIRMED = new Set(['driver_assigned', 'driver_arrived', 'in_progress', 'completed']);
 
 /**
@@ -306,7 +324,11 @@ export function rideView(s, viewer) {
       reputation: reputation(d.id),
     };
   }
-  if (viewer.id === s.driver_id) view.nextStep = driverNextStep(s, seats);
+  if (viewer.id === s.driver_id) {
+    view.nextStep = driverNextStep(s, seats);
+    view.shareLocationFrom = config.relaxTripTimeGates ? new Date(0).toISOString() : addMinutes(departureAt, -config.liveLocation.leadMinutes).toISOString();
+  }
+  view.driverLocation = liveDriverLocation(s, mySeatRow, view.pickups);
   const mySeat = seats.find((x) => x.passenger_id === viewer.id);
   if (mySeat) {
     view.mySeat = {

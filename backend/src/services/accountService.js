@@ -5,7 +5,10 @@ import { all, one, run, tx } from '../db/index.js';
 import { toEgp } from '../domain/fare.js';
 import { now } from '../lib/clock.js';
 import { removeDocumentFile } from '../lib/documentFiles.js';
-import { conflict, forbidden } from '../lib/errors.js';
+import { badRequest, conflict, forbidden } from '../lib/errors.js';
+import { profileView, signToken } from './authService.js';
+import { notify } from './notificationService.js';
+import { consumeCode, phoneField, sendCode } from './phoneCodeService.js';
 import { endPartner } from './partnerService.js';
 import { cancelRequest } from './passengerService.js';
 import { balanceOf } from './walletService.js';
@@ -86,4 +89,52 @@ export function deleteAccount(user, raw) {
   });
   for (const f of files) removeDocumentFile(f);
   return { ok: true };
+}
+
+// ---------- password and phone number, while signed in ----------
+
+const newPasswordField = z.string().min(8, 'Password must be at least 8 characters.').max(128);
+
+/** 403, not 401: a wrong password here must not sign the app out. */
+function checkPassword(user, password) {
+  if (!bcrypt.compareSync(password ?? '', user.password_hash)) throw forbidden('WRONG_PASSWORD', 'That password is not correct.');
+}
+
+/**
+ * New password, with the current one. Every other phone is signed out; this one gets a new
+ * sign-in so it stays signed in.
+ */
+export function changePassword(user, raw) {
+  const { currentPassword, newPassword } = z.object({ currentPassword: z.string().min(1).max(128), newPassword: newPasswordField }).parse(raw);
+  checkPassword(user, currentPassword);
+  if (bcrypt.compareSync(newPassword, user.password_hash)) throw badRequest('SAME_PASSWORD', 'Choose a password different from your current one.');
+  run('UPDATE users SET password_hash = ?, token_version = token_version + 1, failed_logins = 0, locked_until = NULL WHERE id = ?',
+    bcrypt.hashSync(newPassword, 10), user.id);
+  notify(user.id, 'password_changed', {});
+  const fresh = one('SELECT * FROM users WHERE id = ?', user.id);
+  return { token: signToken(fresh), user: profileView(fresh) };
+}
+
+const phoneChangeSchema = z.object({ phone: phoneField, password: z.string().min(1).max(128) });
+
+/** New phone number, step 1: the password is right and the number is free → an SMS code goes to the new number. */
+export async function requestPhoneChange(user, raw, meta = {}) {
+  const { phone, password } = phoneChangeSchema.parse(raw);
+  checkPassword(user, password);
+  if (phone === user.phone) throw badRequest('SAME_PHONE', 'This is already your phone number.');
+  // "register" codes prove a number that has no account yet (and refuse one that has).
+  return sendCode(phone, 'register', { ip: meta.ip, lang: user.language });
+}
+
+/** Step 2: the code from the SMS (and the password again) → the account uses the new number from now on. */
+export function confirmPhoneChange(user, raw) {
+  const { phone, password, code } = phoneChangeSchema.extend({ code: z.string().trim().min(4).max(8) }).parse(raw);
+  checkPassword(user, password);
+  consumeCode(phone, 'register', code);
+  tx(() => {
+    if (one('SELECT 1 FROM users WHERE phone = ? AND id <> ?', phone, user.id)) throw conflict('PHONE_TAKEN', 'This phone number is already registered.');
+    run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', phone, now().toISOString(), user.id);
+    notify(user.id, 'phone_changed', { last: phone.slice(-3) });
+  });
+  return profileView(one('SELECT * FROM users WHERE id = ?', user.id));
 }
