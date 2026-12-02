@@ -375,6 +375,7 @@ export function createApp() {
   a.post('/users/:id/settle-debt', (req, res) => res.json(wallet.settleDebtInCash(id(req))));
   a.get('/destinations', (_req, res) => res.json(admin.listDestinations()));
   a.post('/destinations', (req, res) => res.status(201).json(admin.createDestination(req.body)));
+  a.post('/place-names', (req, res) => res.json(admin.setPlaceArabic(req.body)));
   a.patch('/destinations/:id', (req, res) => res.json(admin.updateDestination(id(req), req.body)));
   a.get('/users', (req, res) => res.json(admin.listUsers(req.query)));
   a.post('/users/:id/verification', (req, res) => res.json(admin.setVerification(id(req), req.body)));

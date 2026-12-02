@@ -127,7 +127,7 @@ export function CheckpointCard({ ride, viewer }: { ride: Ride; viewer: 'passenge
   );
 }
 
-const REASON_LABELS: Record<string, string> = {
+export const REASON_LABELS: Record<string, string> = {
   partner_no_show: 'a passenger did not come',
   all_no_show: 'neither passenger came',
   driver_no_show: 'the driver did not come',

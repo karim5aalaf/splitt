@@ -10,6 +10,7 @@ import { upsertDestination } from './placesService.js';
 import { saveGooglePlaceAsCheckpoint } from './routePlanner.js';
 import { profileView, REQUIRED_DOCS } from './authService.js';
 import { rideView } from './views.js';
+import { arabicLookup, setArabic } from './placeNames.js';
 
 const lat = z.coerce.number().min(-90).max(90);
 const lng = z.coerce.number().min(-180).max(180);
@@ -25,13 +26,14 @@ function uniqueGuard(fn) {
 }
 
 // ---------- Areas & links ----------
-const areaSchema = z.object({ name: z.string().trim().min(2), governorate: z.string().trim().min(2), centerLat: lat, centerLng: lng, isActive: bool.optional() });
+const areaSchema = z.object({ name: z.string().trim().min(2), governorate: z.string().trim().min(2), centerLat: lat, centerLng: lng, isActive: bool.optional(), nameAr: z.string().trim().max(160).optional() });
 
 export function listAreas() {
   const areas = all('SELECT * FROM areas ORDER BY name');
   const links = all('SELECT * FROM area_links');
+  const ar = arabicLookup();
   return areas.map((a) => ({
-    id: a.id, name: a.name, governorate: a.governorate, centerLat: a.center_lat, centerLng: a.center_lng, isActive: !!a.is_active,
+    id: a.id, name: a.name, nameAr: ar(a.name), governorate: a.governorate, centerLat: a.center_lat, centerLng: a.center_lng, isActive: !!a.is_active,
     linkedAreaIds: links.filter((l) => l.area_id === a.id || l.linked_area_id === a.id).map((l) => (l.area_id === a.id ? l.linked_area_id : l.area_id)),
     checkpointCount: one('SELECT COUNT(*) AS n FROM checkpoints WHERE area_id = ? AND is_active = 1', a.id).n,
   }));
@@ -42,6 +44,7 @@ export function createArea(raw) {
   return uniqueGuard(() => {
     const info = run('INSERT INTO areas (name, governorate, center_lat, center_lng, is_active) VALUES (?, ?, ?, ?, ?)',
       a.name, a.governorate, a.centerLat, a.centerLng, a.isActive === false ? 0 : 1);
+    if (a.nameAr) setArabic(a.name, a.nameAr);
     return listAreas().find((x) => x.id === Number(info.lastInsertRowid));
   });
 }
@@ -70,10 +73,17 @@ export function unlinkAreas(raw) {
   return listAreas();
 }
 
+/** Admin: the Arabic shown for a place name (area, meeting point or destination). Empty removes it. */
+export function setPlaceArabic(raw) {
+  const { en, ar } = z.object({ en: z.string().trim().min(1).max(200), ar: z.string().trim().max(200).default('') }).parse(raw);
+  setArabic(en, ar);
+  return { en, ar: ar || null };
+}
+
 // ---------- Checkpoints ----------
-const checkpointSchema = z.object({ areaId: z.coerce.number().int().positive(), name: z.string().trim().min(2), landmark: z.string().trim().optional(), lat, lng, isActive: bool.optional() });
+const checkpointSchema = z.object({ areaId: z.coerce.number().int().positive(), name: z.string().trim().min(2), landmark: z.string().trim().optional(), lat, lng, isActive: bool.optional(), nameAr: z.string().trim().max(160).optional() });
 const cpView = (c) => ({
-  id: c.id, areaId: c.area_id, areaName: c.area_name, name: c.name, landmark: c.landmark, lat: c.lat, lng: c.lng, isActive: !!c.is_active, needsReview: !!c.needs_review, source: c.source,
+  id: c.id, areaId: c.area_id, areaName: c.area_name, name: c.name, nameAr: c.name_ar ?? null, landmark: c.landmark, lat: c.lat, lng: c.lng, isActive: !!c.is_active, needsReview: !!c.needs_review, source: c.source,
   photoUrl: c.photo_file ? `/checkpoints/${c.id}/photo` : null,
   source: c.source ?? 'admin', rating: c.rating ?? null,
 });
@@ -160,7 +170,9 @@ export function getCheckpointPhoto(id) {
 }
 
 export function listCheckpoints() {
-  return all("SELECT c.*, a.name AS area_name FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.source <> 'return_start' ORDER BY a.name, c.name").map(cpView);
+  const ar = arabicLookup();
+  return all("SELECT c.*, a.name AS area_name FROM checkpoints c JOIN areas a ON a.id = c.area_id WHERE c.source <> 'return_start' ORDER BY a.name, c.name")
+    .map((c) => cpView({ ...c, name_ar: ar(c.name) }));
 }
 
 export function createCheckpoint(raw) {
@@ -169,6 +181,7 @@ export function createCheckpoint(raw) {
   return uniqueGuard(() => {
     const info = run('INSERT INTO checkpoints (area_id, name, landmark, lat, lng, is_active) VALUES (?, ?, ?, ?, ?, ?)',
       c.areaId, c.name, c.landmark ?? null, c.lat, c.lng, c.isActive === false ? 0 : 1);
+    if (c.nameAr) setArabic(c.name, c.nameAr);
     return listCheckpoints().find((x) => x.id === Number(info.lastInsertRowid));
   });
 }
@@ -184,14 +197,15 @@ export function updateCheckpoint(id, raw) {
 }
 
 // ---------- Destinations ----------
-const destSchema = z.object({ name: z.string().trim().min(2), address: z.string().trim().optional(), lat, lng, isActive: bool.optional(), isFeatured: bool.optional() });
-const destView = (d) => ({
-  id: d.id, name: d.name, address: d.address, lat: d.lat, lng: d.lng, isActive: !!d.is_active,
+const destSchema = z.object({ name: z.string().trim().min(2), address: z.string().trim().optional(), lat, lng, isActive: bool.optional(), isFeatured: bool.optional(), nameAr: z.string().trim().max(160).optional() });
+const destView = (d, ar = arabicLookup()) => ({
+  id: d.id, name: d.name, nameAr: ar(d.name), address: d.address, lat: d.lat, lng: d.lng, isActive: !!d.is_active,
   isFeatured: d.is_featured == null ? true : !!d.is_featured, source: d.source ?? 'admin',
 });
 
 export function listDestinations() {
-  return all('SELECT * FROM destinations ORDER BY name').map(destView);
+  const ar = arabicLookup();
+  return all('SELECT * FROM destinations ORDER BY name').map((d) => destView(d, ar));
 }
 
 export function createDestination(raw) {
@@ -199,6 +213,7 @@ export function createDestination(raw) {
   return uniqueGuard(() => {
     const info = run('INSERT INTO destinations (name, address, lat, lng, is_active) VALUES (?, ?, ?, ?, ?)',
       d.name, d.address ?? null, d.lat, d.lng, d.isActive === false ? 0 : 1);
+    if (d.nameAr) setArabic(d.name, d.nameAr);
     return destView(one('SELECT * FROM destinations WHERE id = ?', Number(info.lastInsertRowid)));
   });
 }

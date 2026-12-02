@@ -83,17 +83,22 @@ const google = {
     return { placeId: p.id, name: p.displayName?.text ?? '', address: p.formattedAddress ?? '', lat: p.location?.latitude, lng: p.location?.longitude, rating: p.rating ?? null };
   },
   async nearby({ lat, lng }, radiusM, max, wide = false) {
-    const data = await google.call('https://places.googleapis.com/v1/places:searchNearby', {
+    // Names and addresses in English (stored) and Arabic (shown to Arabic users).
+    const ask = (languageCode) => google.call('https://places.googleapis.com/v1/places:searchNearby', {
       fieldMask: 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount',
       body: {
         includedTypes: wide ? WIDE_GOOGLE_TYPES : ['shopping_mall', 'gas_station', 'subway_station', 'train_station', 'bus_station', 'transit_station'],
         maxResultCount: Math.min(20, max),
         rankPreference: 'POPULARITY',
+        languageCode,
         locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: radiusM } },
       },
     });
-    return (data.places ?? []).filter((p) => p.location).map((p) => ({
+    const [en, ar] = await Promise.all([ask('en'), ask('ar').catch(() => ({ places: [] }))]);
+    const arById = new Map((ar.places ?? []).map((p) => [p.id, p]));
+    return (en.places ?? []).filter((p) => p.location).map((p) => ({
       placeId: p.id, name: p.displayName?.text ?? '', address: p.formattedAddress ?? '',
+      nameAr: arById.get(p.id)?.displayName?.text ?? null, addressAr: arById.get(p.id)?.formattedAddress ?? null,
       lat: p.location.latitude, lng: p.location.longitude, rating: p.rating ?? null,
     }));
   },
@@ -131,6 +136,7 @@ const WIDE_GOOGLE_TYPES = ['shopping_mall', 'gas_station', 'subway_station', 'tr
 /** Skips unnamed / generic labels ("مسجد", "Mosque", "Park") that nobody could find. */
 const GENERIC = new Set(['مسجد', 'جامع', 'زاوية', 'حديقة', 'موقف', 'بنزينة', 'المسجد', 'الجامع', 'الحديقة', 'صيدلية', 'صيدليه', 'بنك', 'مدرسة', 'مستشفى', 'سوبر ماركت',
   'mosque', 'masjid', 'park', 'garden', 'mall', 'station', 'bus stop', 'gas station', 'fuel', 'pharmacy', 'bank', 'school', 'hospital', 'supermarket']);
+const ARABIC = /[؀-ۿ]/; // Arabic letters
 const isSpecificName = (n) => typeof n === 'string' && n.trim().length >= 4 && !GENERIC.has(n.trim().toLowerCase());
 /** Search results that are never a place you travel to. */
 // The free map spells some governorates the Arabic way; show the names people use in English.
@@ -147,7 +153,7 @@ const osm = {
       const [lng, lat] = f.geometry.coordinates;
       const subtitle = [p.street, p.district, p.city ?? p.county, p.state].filter(Boolean).map((x) => (lang === 'ar' ? x : GOVERNORATES_EN[x] ?? x))
         .filter((x, i, arr) => arr.indexOf(x) === i).join(', ');
-      return { placeId: `osm_${b64({ n: p.name, a: subtitle, la: lat, lo: lng, i: `${p.osm_type}${p.osm_id}` })}`, title: p.name, subtitle };
+      return { placeId: `osm_${b64({ n: p.name, a: subtitle, la: lat, lo: lng, i: `${p.osm_type}${p.osm_id}` })}`, title: p.name, subtitle, lat, lng };
     }).filter((r, i, arr) => arr.findIndex((x) => x.title === r.title && x.subtitle === r.subtitle) === i); // the same street can be split into several map pieces
   },
   async details(placeId) {
@@ -159,7 +165,13 @@ const osm = {
   async nearby({ lat, lng }, radiusM, max, wide = false) {
     const params = new URLSearchParams({ lat: String(lat), lon: String(lng), limit: '50', radius: String(Math.round(radiusM) / 1000) });
     for (const tag of wide ? WIDE_TAGS : MEETING_TAGS) params.append('osm_tag', tag);
-    const data = await getJson(`${config.osm.photonUrl}/reverse?${params}`);
+    // The map's own (Arabic) names, and English where the map has them.
+    const [data, en] = await Promise.all([
+      getJson(`${config.osm.photonUrl}/reverse?${params}`),
+      getJson(`${config.osm.photonUrl}/reverse?${params}&lang=en`).catch(() => ({ features: [] })),
+    ]);
+    const enById = new Map((en.features ?? []).map((f) => [`${f.properties?.osm_type}${f.properties?.osm_id}`, f.properties ?? {}]));
+    const parts = (p) => [p.street, p.district, p.city].filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i);
     return (data.features ?? [])
       .map((f) => ({ p: f.properties ?? {}, lng: f.geometry?.coordinates?.[0], lat: f.geometry?.coordinates?.[1] }))
       .filter((x) => x.lat != null && isSpecificName(x.p.name))
@@ -167,12 +179,17 @@ const osm = {
       .map((x) => ({ ...x, score: haversineKm({ lat, lng }, x) + 0.25 * (MEETING_RANK[MEETING_TAGS.indexOf(`${x.p.osm_key}:${x.p.osm_value}`)] ?? 6) }))
       .sort((x, y) => x.score - y.score)
       .slice(0, max)
-      .map(({ p, lat: la, lng: lo }) => ({
-        placeId: `osm:${p.osm_type ?? ''}${p.osm_id}`,
-        name: p.name,
-        address: [p.street, p.district, p.city].filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i).join(', '),
-        lat: la, lng: lo, rating: null,
-      }));
+      .map(({ p, lat: la, lng: lo }) => {
+        const e = enById.get(`${p.osm_type}${p.osm_id}`) ?? {};
+        const name = e.name && !ARABIC.test(e.name) ? e.name : p.name;
+        // English address: only the parts the map has in English (Arabic street names are left out).
+        const address = parts(e).filter((x) => !ARABIC.test(x)).join(', ');
+        return {
+          placeId: `osm:${p.osm_type ?? ''}${p.osm_id}`, name, address,
+          nameAr: ARABIC.test(p.name) ? p.name : null, addressAr: parts(p).join(', ') || null,
+          lat: la, lng: lo, rating: null,
+        };
+      });
   },
   async matrix(origins, destinations) {
     const coords = [...origins, ...destinations].map((p) => `${p.lng},${p.lat}`).join(';');
@@ -214,7 +231,7 @@ export function placeDetails(placeId, { lang = 'en' } = {}) {
 
 /** Well-known public meeting places (malls, metro/train/bus stations, gas stations) near a point. */
 export function nearbyMeetingPlaces({ lat, lng }, radiusM = 2500, max = 15, { wide = false } = {}) {
-  return cached(`${mapsProvider()}:nb:${ptKey([{ lat, lng }])}:${radiusM}:${max}:${wide ? 'w' : ''}`, 7 * 24 * HOUR, () => impl().nearby({ lat, lng }, radiusM, max, wide));
+  return cached(`${mapsProvider()}:nb2:${ptKey([{ lat, lng }])}:${radiusM}:${max}:${wide ? 'w' : ''}`, 7 * 24 * HOUR, () => impl().nearby({ lat, lng }, radiusM, max, wide));
 }
 
 /** Real drive times/distances: matrix[i][j] = { seconds, meters } from origins[i] to destinations[j], or null. */

@@ -32,6 +32,19 @@ describe('place names in Arabic', () => {
     assert.match(n.body, /مسجد الحصري/);
   });
 
+  it('admins set Arabic names when adding a place, or later', async () => {
+    const area = (await as(api, t.admin).get('/admin/areas')).body.find((a) => a.name === 'Al Hosary');
+    assert.equal(area.nameAr, 'الحصري');
+    const cp = await as(api, t.admin).post('/admin/checkpoints').send({ areaId: area.id, name: 'Test Gate', nameAr: 'بوابة الاختبار', lat: 29.977, lng: 30.945 });
+    assert.equal(cp.status, 201, JSON.stringify(cp.body));
+    assert.equal(cp.body.nameAr, 'بوابة الاختبار');
+    assert.equal((await as(api, t.admin).post('/admin/place-names').send({ en: 'Test Gate', ar: 'البوابة الجديدة' })).status, 200);
+    const ar = (await api.get('/meta').set('Accept-Language', 'ar')).body;
+    assert.ok(ar.checkpoints.some((c) => c.name === 'البوابة الجديدة'));
+    await as(api, t.admin).post('/admin/place-names').send({ en: 'Test Gate', ar: '' });
+    assert.ok((await api.get('/meta').set('Accept-Language', 'ar')).body.checkpoints.some((c) => c.name === 'Test Gate'), 'an empty Arabic name falls back to English');
+  });
+
   it('Arabic search finds Splitt destinations', async () => {
     const s = await as(api, t.mariam).get('/places/search').query({ q: 'القاهرة', purpose: 'destination' });
     assert.equal(s.status, 200, JSON.stringify(s.body));

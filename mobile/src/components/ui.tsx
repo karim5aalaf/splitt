@@ -181,6 +181,8 @@ export function Field({ label, hint, error, onFocus, onBlur, style, ...props }: 
       <Text style={s.label}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.faint}
+        accessibilityLabel={label} // screen readers announce what the field is for
+        accessibilityHint={error ?? hint}
         style={[s.input, focused && s.inputFocused, error && { borderColor: colors.danger }, style]}
         onFocus={(e) => { setFocused(true); onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); onBlur?.(e); }}

@@ -110,3 +110,17 @@ export function localizeParams(params, lang) {
 export function englishNamesMatching(needle) {
   return all('SELECT en FROM place_names WHERE ar LIKE ?', `%${needle}%`).map((r) => r.en);
 }
+
+/** Admin: sets (or with an empty text, removes) the Arabic for an English place text. */
+export function setArabic(en, ar) {
+  if (!en) return;
+  const text = (ar ?? '').trim();
+  if (!text) run('DELETE FROM place_names WHERE en = ?', en);
+  else run('INSERT INTO place_names (en, ar) VALUES (?, ?) ON CONFLICT(en) DO UPDATE SET ar = excluded.ar', en, text);
+}
+
+/** Admin lists: the Arabic of each name, if any. */
+export function arabicLookup() {
+  const map = arabicMap();
+  return (en) => (en ? map.get(en) ?? null : null);
+}

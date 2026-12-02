@@ -142,7 +142,15 @@ export async function ensureCheckpointsNear(point, areaId) {
 /** Stores a Google place as a fixed checkpoint in the area of the nearest passenger (or reuses one). */
 export function saveGooglePlaceAsCheckpoint(place, passengers, geo = loadGeo(), areaIdOverride) {
   const existing = one('SELECT * FROM checkpoints WHERE place_id = ?', place.placeId);
-  if (existing) return existing;
+  if (existing) {
+    // Points saved before names were kept in both languages: English landmark, Arabic on the side.
+    if (place.address && place.addressAr && /[؀-ۿ]/.test(existing.landmark ?? '') && !/[؀-ۿ]/.test(place.address)) {
+      run('UPDATE checkpoints SET landmark = ? WHERE id = ?', place.address, existing.id);
+      run('INSERT OR IGNORE INTO place_names (en, ar) VALUES (?, ?)', place.address, place.addressAr);
+    }
+    if (place.nameAr && place.nameAr !== existing.name) run('INSERT OR IGNORE INTO place_names (en, ar) VALUES (?, ?)', existing.name, place.nameAr);
+    return one('SELECT * FROM checkpoints WHERE id = ?', existing.id);
+  }
   const near = geo.checkpoints.find((c) => haversineKm(c, place) * 1000 < config.sameCheckpointMeters);
   if (near) return near;
   let areaId = areaIdOverride;
@@ -157,5 +165,8 @@ export function saveGooglePlaceAsCheckpoint(place, passengers, geo = loadGeo(), 
     `INSERT INTO checkpoints (area_id, name, landmark, lat, lng, is_active, place_id, source, rating) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
     areaId, name, place.address || null, place.lat, place.lng, place.placeId,
     place.placeId.startsWith('osm') ? 'osm' : 'google', place.rating ?? null);
+  // Arabic for the name and landmark, shown to people who use the app in Arabic.
+  if (place.nameAr && place.nameAr !== name) run('INSERT OR IGNORE INTO place_names (en, ar) VALUES (?, ?)', name, place.nameAr);
+  if (place.addressAr && place.address && place.addressAr !== place.address) run('INSERT OR IGNORE INTO place_names (en, ar) VALUES (?, ?)', place.address, place.addressAr);
   return one('SELECT * FROM checkpoints WHERE id = ?', Number(info.lastInsertRowid));
 }

@@ -49,7 +49,9 @@ export async function searchPlaces(user, raw) {
   if (!mapsEnabled()) return { provider: 'offline', results: local };
   try {
     const g = await autocomplete(q.q, { lat: q.lat, lng: q.lng, lang: q.lang ?? user.language ?? 'en' });
-    return { provider: mapsProvider(), results: [...local, ...g.map((p) => ({ ...p, source: mapsProvider() }))] };
+    // A map result at the same spot as one of Splitt's own places would only repeat it.
+    const fresh = g.filter((p) => p.lat == null || !local.some((l) => haversineKm(l, p) * 1000 <= config.sameDestinationMeters));
+    return { provider: mapsProvider(), results: [...local, ...fresh.map((p) => ({ ...p, source: mapsProvider() }))] };
   } catch (e) {
     console.warn('Place search failed:', e.message);
     return { provider: 'offline', results: local };
