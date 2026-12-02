@@ -119,6 +119,8 @@ export interface Profile {
     licenseExpiry: string;
     vehicle: Vehicle;
     serviceAreas: Area[];
+    /** A renewed licence or new car waiting for an admin. */
+    pendingChanges?: ('license' | 'vehicle')[];
   };
   isActive?: boolean;
 }
@@ -276,4 +278,21 @@ export interface NotificationItem {
   id: number; type: string; title: string; body: string;
   data: { rideId?: number; requestId?: number; matchRequestId?: number };
   read: boolean; createdAt: string;
+}
+
+export type SupportCategory = 'ride' | 'lost_item' | 'payment' | 'safety' | 'account' | 'other';
+export interface SupportTicket {
+  id: number; category: SupportCategory; rideId: number | null; status: 'open' | 'answered' | 'closed';
+  createdAt: string; updatedAt: string;
+  messages: { id: number; fromTeam: boolean; body: string; createdAt: string }[];
+  user?: { id: number; name: string; phone: string; role: Role };
+}
+export interface SupportContacts { phone: string | null; whatsapp: string | null; email: string | null }
+
+export interface LicenseDetails { licenseNumber: string; licenseExpiry: string }
+export interface VehicleDetails { vehicleMake: string; vehicleModel: string; vehicleYear: number; vehicleColor: string; plateNumber: string }
+export interface DriverChange {
+  id: number; kind: 'license' | 'vehicle'; details: LicenseDetails & VehicleDetails;
+  status: 'pending' | 'approved' | 'rejected'; note: string | null; createdAt: string; decidedAt: string | null;
+  driver?: { id: number; name: string; phone: string }; current?: Partial<LicenseDetails & VehicleDetails>;
 }

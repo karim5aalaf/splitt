@@ -248,6 +248,8 @@ export function profileView(user) {
       serviceAreas: all(
         'SELECT a.id, a.name FROM driver_service_areas s JOIN areas a ON a.id = s.area_id WHERE s.driver_id = ? ORDER BY a.name',
         user.id),
+      // A renewed licence or new car waiting for an admin.
+      pendingChanges: all("SELECT kind FROM driver_changes WHERE driver_id = ? AND status = 'pending'", user.id).map((c) => c.kind),
     };
   }
   return view;

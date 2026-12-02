@@ -59,6 +59,8 @@ function RootStack() {
         <Stack.Screen name="terms" options={{ title: t('Terms and Conditions') }} />
         <Stack.Screen name="legal/[doc]" options={{ title: t('Legal') }} />
         <Stack.Screen name="share/[token]" options={{ title: t('Shared trip') }} />
+        <Stack.Screen name="help" options={{ title: t('Help & support') }} />
+        <Stack.Screen name="delete-account" options={{ title: t('Delete account') }} />
         <Stack.Screen name="passenger" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="driver" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="admin" options={{ headerShown: false, animation: 'fade' }} />

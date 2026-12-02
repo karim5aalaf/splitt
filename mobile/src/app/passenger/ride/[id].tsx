@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { FareBox, PeopleCard, RatePeople, ReportProblem, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { myShareOf, soloFareOf } from '../../../components/dropoff';
 import { MyPickupCard } from '../../../components/pickup';
 import { PassengerLateness } from '../../../components/lateness';
@@ -157,6 +157,7 @@ export default function PassengerRide() {
         }} />
       ) : null}
       </>}
+      <ReportProblem rideId={ride.id} />
     </Screen>
   );
 }

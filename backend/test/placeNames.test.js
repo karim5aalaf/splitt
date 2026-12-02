@@ -58,7 +58,7 @@ describe('place names in Arabic', () => {
     assert.equal(ar.title, 'راكب يريد مشاركة رحلتك');
     assert.match(ar.body, /مسجد الحصري/);
     assert.equal(arabicText('انتظرك السائق 7 دقيقة'), 'انتظرك السائق ٧ دقائق');
-    assert.equal(arabicText('1 دقيقة · 2 ساعة · 15 دقيقة'), 'دقيقة واحدة · ساعتان · ١٥ دقيقة');
+    assert.equal(arabicText('1 دقيقة · 2 ساعة · 15 دقيقة · 5 يوم'), 'دقيقة واحدة · ساعتان · ١٥ دقيقة · ٥ أيام');
     assert.equal(render('sos_alert', 'ar', { rideId: 12, name: 'مريم' }).title, '🚨 استغاثة في الرحلة رقم ١٢');
   });
 

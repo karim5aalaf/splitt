@@ -35,6 +35,7 @@ This is the technical checklist for putting Splitt on a real server. The busines
    - `SMS_PROVIDER`, its keys, and `ALERT_WEBHOOK_URL`.
    - `PAYMENT_PROVIDER=disabled` for a cash-only start.
    - `PUSH_ENABLED=true`.
+   - `SUPPORT_PHONE`, `SUPPORT_WHATSAPP` and `SUPPORT_EMAIL`: shown on the app's Help screen. Without them, people can still write to support inside the app.
 5. **Back up off the server.**
    - Copy `data/backups/` and `data/uploads/` daily to separate storage, such as object storage in another region.
    - A backup on the same disk does not survive a lost server.

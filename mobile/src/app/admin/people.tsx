@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Badge, Button, Card, Chips, colors, confirm, Empty, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../components/ui';
-import { api, errorMessage, openDocument } from '../../lib/api';
-import { cairoDateTime, DOC_LABELS, egp, genderLabel, reputationText } from '../../lib/format';
+import { Badge, Banner, Button, Card, Chips, colors, confirm, Empty, ErrorState, Field, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../components/ui';
+import { api, errorMessage, openAdminFile, openDocument } from '../../lib/api';
+import { cairoDateTime, DOC_LABELS, egp, genderLabel, longDate, reputationText } from '../../lib/format';
 import { t, listSep } from '../../lib/i18n';
 import { useLoader } from '../../lib/session';
-import type { Profile } from '../../lib/types';
+import type { DriverChange, Profile } from '../../lib/types';
 
-type Filter = 'pending' | 'approved' | 'rejected' | 'strikes';
+type Filter = 'pending' | 'updates' | 'approved' | 'rejected' | 'strikes';
 
 interface Strike {
   id: number; userId: number; name: string; role: 'driver' | 'passenger'; userActive: boolean; rideId: number | null;
@@ -121,15 +121,71 @@ function UserCard({ u, onChanged }: { u: Profile; onChanged: () => void }) {
   );
 }
 
+/** A driver's renewed licence or new car: compare with what is on the account, open the photo, approve or reject. */
+function DriverUpdates({ onChanged }: { onChanged: () => void }) {
+  const { data, error, loading, reload } = useLoader(() => api.get<DriverChange[]>('/admin/driver-changes'));
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data && loading) return <Loading />;
+  if (!data?.length) return <Empty icon="check" title={t('All caught up')} body={t('No licence or car updates to check.')} />;
+  const decide = async (c: DriverChange, approve: boolean) => {
+    try {
+      await api.post(`/admin/driver-changes/${c.id}/decide`, { approve, note: notes[c.id]?.trim() || undefined });
+      notifyUser(approve ? t('Approved') : t('Rejected'), approve ? t("The driver's details are updated.") : t('The driver was told why.'));
+      await reload(); onChanged();
+    } catch (e) { notifyUser(t('Something went wrong'), errorMessage(e)); }
+  };
+  return (
+    <>
+      {data.map((c) => {
+        const d = c.details; const cur = c.current ?? {};
+        return (
+          <Card key={c.id}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text, flex: 1 }}>{c.driver?.name}</Text>
+              <Badge label={c.kind === 'license' ? t('Renewed licence') : t('New car')} tone="info" />
+            </Row>
+            <Muted style={{ marginBottom: 6 }}>{c.driver?.phone} · {cairoDateTime(c.createdAt)}</Muted>
+            {c.kind === 'license' ? (
+              <>
+                <InfoRow label={t('License number')} value={`${cur.licenseNumber} → ${d.licenseNumber}`} />
+                <InfoRow label={t('Valid until')} value={`${cur.licenseExpiry ? longDate(cur.licenseExpiry) : '—'} → ${longDate(d.licenseExpiry)}`} strong />
+              </>
+            ) : (
+              <>
+                <InfoRow label={t('Vehicle')} value={`${cur.vehicleColor} ${cur.vehicleMake} ${cur.vehicleModel} ${cur.vehicleYear} → ${d.vehicleColor} ${d.vehicleMake} ${d.vehicleModel} ${d.vehicleYear}`} />
+                <InfoRow label={t('Plate')} value={`${cur.plateNumber} → ${d.plateNumber}`} strong />
+              </>
+            )}
+            <Button small variant="secondary" title={c.kind === 'license' ? t('Open the new licence') : t('Open the vehicle licence')} style={{ marginVertical: 8 }}
+              onPress={async () => { try { if (!(await openAdminFile(`/admin/driver-changes/${c.id}/document`))) notifyUser(t('Open on the web'), t('Documents can be opened in the web admin.')); } catch (e) { notifyUser(t('Something went wrong'), errorMessage(e)); } }} />
+            <Field label={t('Note to driver (required to reject)')} value={notes[c.id] ?? ''} onChangeText={(v) => setNotes({ ...notes, [c.id]: v })} />
+            <Row style={{ gap: 8 }}>
+              <Button style={{ flex: 1 }} small title={t('Approve')} onPress={() => decide(c, true)} />
+              <Button style={{ flex: 1 }} small variant="danger" title={t('Reject')} disabled={!notes[c.id]?.trim()} onPress={() => decide(c, false)} />
+            </Row>
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
 export default function AdminPeople() {
   const [filter, setFilter] = useState<Filter>('pending');
   const { data, error, loading, reload } = useLoader(
-    () => (filter === 'strikes' ? Promise.resolve([] as Profile[]) : api.get<Profile[]>('/admin/users', { status: filter })), [filter]);
-  const label = { pending: t('Pending'), approved: t('Approved'), rejected: t('Rejected'), strikes: t('Strikes') };
+    () => (filter === 'strikes' || filter === 'updates' ? Promise.resolve([] as Profile[]) : api.get<Profile[]>('/admin/users', { status: filter })), [filter]);
+  const label = { pending: t('Pending'), updates: t('Licence & car'), approved: t('Approved'), rejected: t('Rejected'), strikes: t('Strikes') };
+  const updates = useLoader(() => api.get<DriverChange[]>('/admin/driver-changes'));
+  const waiting = updates.data?.length ?? 0;
   return (
     <Screen refreshing={loading} onRefresh={reload}>
-      <Chips value={filter} onChange={setFilter} options={(['pending', 'approved', 'rejected', 'strikes'] as const).map((v) => ({ value: v, label: label[v] }))} />
-      {filter === 'strikes' ? <Strikes /> : (
+      <Chips value={filter} onChange={setFilter} options={(['pending', 'updates', 'approved', 'rejected', 'strikes'] as const).map((v) => ({ value: v, label: v === 'updates' && waiting ? `${label[v]} (${waiting})` : label[v] }))} />
+      {filter === 'pending' && waiting ? (
+        <Banner tone="info" title={t('Licence and car updates to check: {n}', { n: waiting })}
+          action={<Button small title={t('Review')} onPress={() => setFilter('updates')} />} />
+      ) : null}
+      {filter === 'strikes' ? <Strikes /> : filter === 'updates' ? <DriverUpdates onChanged={updates.reload} /> : (
         <>
           {error ? <ErrorState message={error} onRetry={reload} /> : null}
           {!data && loading ? <Loading /> : null}

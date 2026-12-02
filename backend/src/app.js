@@ -25,11 +25,14 @@ import { getTariff, nearestArea } from './services/geoService.js';
 import * as pickup from './services/pickupService.js';
 import * as reliability from './services/reliabilityService.js';
 import * as partners from './services/partnerService.js';
+import * as account from './services/accountService.js';
+import * as support from './services/supportService.js';
+import * as driverChanges from './services/driverChangeService.js';
 import { legalDoc, listLegalDocs } from './legal/index.js';
 import * as legal from './services/legalService.js';
 import * as phoneCodes from './services/phoneCodeService.js';
 import { reportError } from './lib/alerts.js';
-import { decrypt, encrypt, sniffType } from './lib/fileCrypto.js';
+import { readDocumentFile, removeDocumentFile, writeDocumentFile } from './lib/documentFiles.js';
 import { SAMPLE_DOC_NAMES, samplePdf } from './lib/sampleDocument.js';
 import { createLimiter, resetAllLimiters } from './lib/rateLimit.js';
 import { localizePlaces, seedPlaceNames } from './services/placeNames.js';
@@ -89,7 +92,6 @@ const upload = multer({
 
 // Identity documents stay in memory until they are checked and encrypted (never written in clear).
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
-const DOC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
 /** Admin looked at an imported meeting point and kept it. */
 function reliabilityFreeReviewed(checkpointId) {
@@ -192,6 +194,7 @@ export function createApp() {
     paymentsEnabled: config.paymentProvider !== 'disabled',
     // Test servers offer shortcuts such as sample ID documents; production never does.
     testMode: !config.isProduction,
+    support: support.supportContacts(),
   }));
   app.get('/areas/nearest', (req, res) => res.json(nearestArea(Number(req.query.lat), Number(req.query.lng))));
   app.get('/checkpoints/:id/photo', (req, res) => {
@@ -218,30 +221,33 @@ export function createApp() {
   // ---------- any signed-in user ----------
   const me = express.Router();
   // Only authenticate the paths this router owns, so unknown URLs still return 404.
-  const ME_PATHS = /^\/(me|notifications|wallet|rides|places)(\/|$)/;
+  const ME_PATHS = /^\/(me|notifications|wallet|rides|places|support)(\/|$)/;
   me.use((req, res, next) => (ME_PATHS.test(req.path) ? authenticate(req, res, next) : next('router')));
   me.get('/me', (req, res) => res.json(auth.profileView(req.user)));
   me.patch('/me', (req, res) => res.json(auth.updateProfile(req.user, req.body)));
+  // Delete my account: what stops it now, then the deletion itself (password required).
+  me.get('/me/deletion', (req, res) => res.json({ blockers: account.deletionBlockers(req.user) }));
+  me.post('/me/delete', (req, res) => res.json(account.deleteAccount(req.user, req.body)));
+  // Help & support conversations with the Splitt team.
+  me.get('/support', (req, res) => res.json(support.myTickets(req.user)));
+  me.post('/support', (req, res) => res.status(201).json(support.openTicket(req.user, req.body)));
+  me.post('/support/:id/messages', (req, res) => res.json(support.addMessage(req.user, id(req), req.body)));
+  me.post('/support/:id/close', (req, res) => res.json(support.closeMyTicket(req.user, id(req))));
   const DOC_TYPES = { passenger: ['national_id_front', 'national_id_back', 'selfie'], driver: ['national_id_front', 'national_id_back', 'driver_license', 'vehicle_license', 'selfie'], admin: [] };
   const checkDocType = (req, _res, next) => (DOC_TYPES[req.user.role].includes(req.params.type)
     ? next() : next(new AppError(400, 'INVALID_DOC_TYPE', 'Unknown document type.')));
   /** Encrypts and stores an identity document, replacing the previous one of the same type. */
   const storeDocument = (user, docType, buffer) => {
-    // Trust the file's real content, not the name or MIME type the phone sent.
-    const type = sniffType(buffer);
-    if (!type) throw new AppError(400, 'INVALID_FILE', 'Upload a JPG, PNG, WEBP or PDF file.');
     const previous = one('SELECT file_name FROM user_documents WHERE user_id = ? AND doc_type = ?', user.id, docType);
-    const fileName = `${user.id}-${docType}-${Date.now()}.${DOC_EXT[type]}.enc`;
-    fs.mkdirSync(config.uploadDir, { recursive: true });
-    fs.writeFileSync(path.join(config.uploadDir, fileName), encrypt(buffer), { mode: 0o600 });
+    const { fileName, mimeType } = writeDocumentFile(user.id, docType, buffer);
     let profile;
     try {
-      profile = auth.saveDocument(user, docType, fileName, type);
+      profile = auth.saveDocument(user, docType, fileName, mimeType);
     } catch (e) {
-      fs.rmSync(path.join(config.uploadDir, fileName), { force: true });
+      removeDocumentFile(fileName);
       throw e;
     }
-    if (previous && previous.file_name !== fileName) fs.rmSync(path.join(config.uploadDir, path.basename(previous.file_name)), { force: true });
+    if (previous && previous.file_name !== fileName) removeDocumentFile(previous.file_name);
     return profile;
   };
   me.post('/me/documents/:type', checkDocType, docUpload.single('file'), (req, res) => {
@@ -328,6 +334,11 @@ export function createApp() {
   d.use(authenticate, requireRole('driver'), legal.requireCurrentLegal);
   d.get('/available', (req, res) => res.json(driver.listAvailable(req.user)));
   d.get('/rides', (req, res) => res.json(driver.myRides(req.user)));
+  // Renewed licence or new car: details + a photo, applied after an admin checks them.
+  d.get('/changes', (req, res) => res.json(driverChanges.myChanges(req.user)));
+  d.post('/changes/:kind', docUpload.single('file'), (req, res) =>
+    res.status(201).json(driverChanges.submitChange(req.user, req.params.kind, req.body, req.file?.buffer)));
+  d.post('/changes/:id/cancel', (req, res) => res.json(driverChanges.cancelChange(req.user, id(req))));
   d.get('/rides/:id', (req, res) => res.json(driver.getRide(req.user, id(req))));
   d.post('/rides/:id/accept', (req, res) => res.json(driver.acceptRide(req.user, id(req))));
   d.post('/rides/:id/reject', (req, res) => res.json(driver.rejectRide(req.user, id(req), req.body)));
@@ -381,13 +392,19 @@ export function createApp() {
   a.post('/users/:id/verification', (req, res) => res.json(admin.setVerification(id(req), req.body)));
   a.get('/users/:id/documents/:type', (req, res) => {
     const doc = admin.getDocument(id(req), req.params.type);
-    const file = path.join(config.uploadDir, path.basename(doc.file_name));
-    if (!fs.existsSync(file)) throw new AppError(404, 'NOT_FOUND', 'Document file not found.');
-    res.set('Cache-Control', 'no-store').type(doc.mime_type).send(decrypt(fs.readFileSync(file)));
+    res.set('Cache-Control', 'no-store').type(doc.mime_type).send(readDocumentFile(doc.file_name));
   });
   a.get('/rides', (req, res) => res.json(admin.listRides(req.query, req.user)));
   a.get('/fees', (req, res) => res.json(admin.listFees(req.query)));
   a.post('/drivers/:id/settle-fees', (req, res) => res.json(admin.settleDriverFees(id(req))));
+  a.get('/support', (req, res) => res.json(support.listTickets(req.query)));
+  a.post('/support/:id/reply', (req, res) => res.json(support.answerTicket(req.user, id(req), req.body)));
+  a.get('/driver-changes', (_req, res) => res.json(driverChanges.listPendingChanges()));
+  a.get('/driver-changes/:id/document', (req, res) => {
+    const doc = driverChanges.changeDocument(id(req));
+    res.set('Cache-Control', 'no-store').type(doc.mimeType).send(doc.content);
+  });
+  a.post('/driver-changes/:id/decide', (req, res) => res.json(driverChanges.decideChange(req.user, id(req), req.body)));
   a.get('/tariff', (_req, res) => res.json(admin.getTariffView()));
   a.put('/tariff', (req, res) => res.json(admin.updateTariff(req.body)));
   app.use('/admin', a);

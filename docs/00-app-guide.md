@@ -69,6 +69,7 @@ On **Book**:
 - A driver cannot take two rides whose times overlap.
 - **On the trip, one step at a time:** the screen always shows the next step with directions: go to pickup 1 → "I've arrived" → mark who got in (**Boarded** / **No-show**) → pickup 2 (if any) → drop-off 1 (if two) → **Complete trip**. Each passenger is told when the driver reaches *their* pickup; a home passenger sees "Your driver is on the way" while the partner is collected first.
 - **Earnings:** each trip's fare, the EGP 5 Splitt fee, any bonus, and the total.
+- **Licence and car:** a driver can only accept rides on days their driving licence is still valid. They are reminded 14 days before it ends and when it has ended. **Profile → Renew licence or change car** sends the new licence (or the new car's details and vehicle licence) with a photo; the driver keeps driving with the current details until an admin approves.
 
 ## 5. Money
 
@@ -103,6 +104,8 @@ On **Book**:
 - **Share my trip:** a live link for family.
 - **SOS** button with Egypt's emergency numbers (police 122, ambulance 123, tourist police 126).
 - Identity documents are encrypted on the server.
+- **Help & support** (Profile, and "Report a problem with this ride" on every ride): write to the Splitt team about a ride, a lost item, payment, safety or the account, and follow their answers in the app. Phone, WhatsApp and email buttons appear once the company sets them.
+- **Delete account** (Profile): removes the person's name, phone, email, national ID and ID photos at once; ride and payment records stay without those details, as the law and the Privacy Policy require. It is refused while a ride is coming up or money is left in the wallet, and the screen says what to do first.
 
 ## 8. Notifications (Alerts)
 
@@ -114,6 +117,8 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 - **People:** approve or reject passengers and drivers after viewing their documents; suspend accounts.
 - **Places:** areas, which areas are neighbours, meeting points (with photos), destinations, and the fare settings. **Import for all areas** finds well-known public places in every area at once (malls, stations, mosques, pharmacies, banks, schools, squares); new ones work straight away and are marked "To review" (Looks good / Disable).
 - **Rides:** every ride with its status, passengers, driver and money.
+- **Support:** messages from Help & support, waiting ones first; answer in the app (the person gets an alert) and close them when solved.
+- **Verification → Licence & car:** renewed licences and new cars, shown as "before → after" with the new photo; approve, or reject with a note.
 
 ## 10. For testing on your computer
 
@@ -135,6 +140,7 @@ Join requests, accepted rides, driver assigned, driver arrived, trip started, ri
 | 6 | Round trip and weekly plan with the same partner | ✅ Done and on GitHub |
 | 7 | Import many more meeting points for all areas | ✅ Done and on GitHub |
 | 8 | Updated legal texts (EN + AR, new versions to accept), Arabic everywhere, updated Test Run checklist, final checks | ✅ Done and on GitHub |
+| 9 | Delete account, Help & support (with admin inbox), drivers' licence expiry and licence/car updates | ✅ Done and on GitHub |
 
 ## Still needed outside the app (before a public launch)
 

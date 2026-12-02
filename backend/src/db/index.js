@@ -40,6 +40,8 @@ function renameColumns(d) {
 
 /** Columns added after the first release. ADD COLUMN is idempotent here: we skip existing ones. */
 const MIGRATIONS = [
+  ['users', 'deleted_at', 'TEXT'], // the person deleted their account (details removed, records kept)
+  ['driver_profiles', 'license_reminded', 'TEXT'], // '<expiry>:soon' / '<expiry>:expired' once told
   ['notifications', 'params', 'TEXT'], // raw values, so an alert can be shown again in another language
   ['users', 'language', "TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','ar'))"],
   ['users', 'payment_method', "TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','wallet'))"],

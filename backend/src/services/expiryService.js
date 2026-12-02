@@ -82,6 +82,8 @@ export async function runScheduledJobs() {
   const posted = generateDue();
   const { autoMatchPartnerships } = await import('./partnerService.js');
   autoMatchPartnerships(); // weekly partners: match their trips for the same day
+  const { remindExpiringLicenses } = await import('./driverChangeService.js');
+  remindExpiringLicenses();
   return posted;
 }
 

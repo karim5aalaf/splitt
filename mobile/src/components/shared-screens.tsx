@@ -3,13 +3,13 @@ import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Alert, Animated, Platform, Pressable, Text, View } from 'react-native';
 import { api, errorMessage } from '../lib/api';
-import { DOC_LABELS, egp, genderLabel, reputationText, timeAgo } from '../lib/format';
+import { DOC_LABELS, egp, genderLabel, licenseState, longDate, reputationText, timeAgo } from '../lib/format';
 import { type Lang, t, listSep } from '../lib/i18n';
 import { Icon } from './Icon';
 import { useToggleAnim } from './motion';
 import { routeForNotification } from '../lib/notificationRoute';
 import { useLoader, useSession } from '../lib/session';
-import type { NotificationItem, Profile, Role } from '../lib/types';
+import type { NotificationItem, Profile, Role, SupportContacts } from '../lib/types';
 import { Badge, Banner, Button, Card, Chips, colors, Empty, ErrorState, H1, IconBubble, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from './ui';
 import { LegalCard } from './legal';
 
@@ -20,9 +20,10 @@ export function NotificationsScreen({ role }: { role: Role }) {
   const open = async (n: NotificationItem) => {
     if (!n.read) await api.post(`/notifications/${n.id}/read`).catch(() => {});
     void refreshUnread();
-    if ((n.data.rideId && role !== 'admin') || (n.type === 'match_suggestion' && n.data.requestId) || (n.data.matchRequestId && role === 'passenger')) {
-      router.push(routeForNotification(role, { ...n.data, type: n.type }));
-    } else void reload();
+    // Alerts that lead somewhere open it; the others are just marked read here.
+    const to = routeForNotification(role, { ...n.data, type: n.type });
+    if (to !== `/${role}/alerts` && to !== '/admin') router.push(to);
+    else void reload();
   };
 
   return (
@@ -67,31 +68,45 @@ function choosePhotoSource(): Promise<'camera' | 'library' | null> {
   );
 }
 
-async function pickAndUpload(path: string, name: string): Promise<boolean> {
+/** A photo chosen (camera or gallery), ready to add to a form. `preview` can be shown in an <Image>. */
+export type PickedPhoto = { preview: string; append: (form: FormData) => Promise<void> };
+
+export async function pickPhoto(name: string): Promise<PickedPhoto | null> {
   const source = await choosePhotoSource();
-  if (!source) return false;
+  if (!source) return null;
   if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
     await notifyUser(t('Camera not allowed'), t('Allow Splitt to use the camera in your phone settings, or choose a photo from your gallery.'));
-    return false;
+    return null;
   }
   const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
   const res = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-  if (res.canceled || !res.assets?.[0]) return false;
+  if (res.canceled || !res.assets?.[0]) return null;
   const asset = res.assets[0];
+  return {
+    preview: asset.uri,
+    append: async (form) => {
+      if (Platform.OS === 'web') {
+        const blob = asset.file ?? (await (await fetch(asset.uri)).blob());
+        form.append('file', blob, asset.fileName ?? `${name}.jpg`);
+      } else {
+        form.append('file', { uri: asset.uri, name: asset.fileName ?? `${name}.jpg`, type: asset.mimeType ?? 'image/jpeg' } as unknown as Blob);
+      }
+    },
+  };
+}
+
+async function pickAndUpload(path: string, name: string): Promise<boolean> {
+  const photo = await pickPhoto(name);
+  if (!photo) return false;
   const form = new FormData();
-  if (Platform.OS === 'web') {
-    const blob = asset.file ?? (await (await fetch(asset.uri)).blob());
-    form.append('file', blob, asset.fileName ?? `${name}.jpg`);
-  } else {
-    form.append('file', { uri: asset.uri, name: asset.fileName ?? `${name}.jpg`, type: asset.mimeType ?? 'image/jpeg' } as unknown as Blob);
-  }
+  await photo.append(form);
   await api.post(path, form);
   return true;
 }
 export { pickAndUpload };
 
 // ---------- server settings (cached) ----------
-type ServerSettings = { phoneVerificationRequired: boolean; paymentsEnabled: boolean; testMode: boolean };
+type ServerSettings = { phoneVerificationRequired: boolean; paymentsEnabled: boolean; testMode: boolean; support?: SupportContacts };
 let settingsCache: Promise<ServerSettings> | null = null;
 /** Settings the server shares before sign-in (e.g. whether this is a test server). */
 export function useServerSettings() {
@@ -276,6 +291,22 @@ export function LanguagePicker() {
   );
 }
 
+/** Driver's licence: a warning when it ends within 14 days, and an error once it has ended. */
+export function LicenseNotice({ user, withAction = false }: { user: Profile; withAction?: boolean }) {
+  if (!user.driver) return null;
+  const { state, days } = licenseState(user.driver.licenseExpiry);
+  if (state === 'valid') return null;
+  const waiting = user.driver.pendingChanges?.includes('license');
+  return (
+    <Banner tone={state === 'expired' ? 'bad' : 'warn'} title={state === 'expired' ? t('Your driving licence has expired') : days === 0 ? t('Your driving licence ends today') : t('Your driving licence ends in {n} days', { n: days })}
+      action={withAction && !waiting ? <Button small title={t('Update licence')} onPress={() => router.push('/driver/vehicle')} /> : undefined}>
+      {waiting ? t('Your renewed licence is waiting for review.') : state === 'expired'
+        ? t('You cannot accept rides until your renewed licence is approved.')
+        : t('Renew it and send the new one here, so you can keep accepting rides.')}
+    </Banner>
+  );
+}
+
 export function ProfileScreen() {
   const { user, signOut, refreshUser } = useSession();
   if (!user) return null;
@@ -326,8 +357,12 @@ export function ProfileScreen() {
           <InfoRow label={t('Vehicle')} value={`${user.driver.vehicle.color} ${user.driver.vehicle.make} ${user.driver.vehicle.model} ${user.driver.vehicle.year}`} />
           <InfoRow label={t('Plate')} value={user.driver.vehicle.plateNumber} />
           <InfoRow label={t('Passenger seats')} value={t('{f} front · {r} rear', { f: user.driver.vehicle.frontPassengerSeats, r: user.driver.vehicle.rearSeats })} />
-          <InfoRow label={t('License')} value={t('{n} (exp. {d})', { n: user.driver.licenseNumber, d: user.driver.licenseExpiry })} />
+          <InfoRow label={t('License')} value={user.driver.licenseNumber} />
+          <InfoRow label={t('Valid until')} value={longDate(user.driver.licenseExpiry)} />
           <InfoRow label={t('Service areas')} value={user.driver.serviceAreas.map((a) => a.name).join(listSep())} />
+          <LicenseNotice user={user} />
+          {user.driver.pendingChanges?.length ? <Badge label={t('Update waiting for review')} tone="warn" /> : null}
+          <Button small variant="secondary" title={t('Renew licence or change car')} style={{ marginTop: 10 }} onPress={() => router.push('/driver/vehicle')} />
         </Card>
       ) : null}
       {user.role !== 'admin' && !docsFirst ? (
@@ -337,7 +372,19 @@ export function ProfileScreen() {
         </Card>
       ) : null}
       <LegalCard user={user} />
+      <Card onPress={() => router.push({ pathname: '/help' })}>
+        <Row style={{ gap: 12 }}>
+          <IconBubble name="info" size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>{t('Help & support')}</Text>
+            <Muted>{t('Report a problem, a lost item, or ask us anything.')}</Muted>
+          </View>
+        </Row>
+      </Card>
       <Button variant="danger" title={t('Sign out')} onPress={signOut} />
+      {user.role !== 'admin' ? (
+        <Button variant="ghost" title={t('Delete account')} style={{ marginTop: 8 }} onPress={() => router.push({ pathname: '/delete-account' })} />
+      ) : null}
     </Screen>
   );
 }

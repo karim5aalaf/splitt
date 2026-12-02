@@ -39,6 +39,7 @@ export function RoleStack({ role }: { role: Role }) {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="ride/[id]" options={{ title: t('Ride details') }} />
       {role === 'passenger' ? <Stack.Screen name="wallet" options={{ title: t('Wallet') }} /> : null}
+      {role === 'driver' ? <Stack.Screen name="vehicle" options={{ title: t('Licence and car') }} /> : null}
     </Stack>
   );
 }

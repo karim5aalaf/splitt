@@ -61,6 +61,7 @@ export function listAvailable(user) {
   )
     .filter((r) => visibleToDrivers(r) && acceptDeadline(r) > now())
     .filter((r) => vehicleFits(vehicle, r.required_front_seats, r.required_rear_seats))
+    .filter((r) => vehicle.license_expiry >= r.travel_date) // no rides after the licence expires
     .map((r) => ({ ...rideView(r, user), acceptBy: acceptDeadline(r).toISOString(), timeConflict: !!conflictingRide(user.id, r) }));
 }
 
@@ -83,6 +84,10 @@ export function acceptRide(user, id) {
   tx(() => {
     const ride = getRideOr404(id);
     if (ride.status !== 'awaiting_driver' || ride.driver_id) throw conflict('RIDE_TAKEN', 'This ride is no longer available.');
+    const licence = one('SELECT license_expiry FROM driver_profiles WHERE user_id = ?', user.id);
+    if (licence.license_expiry < ride.travel_date) {
+      throw forbidden('LICENSE_EXPIRED', 'Your driving licence expires before this ride. Renew it in Profile to accept rides again.');
+    }
     if (!eligibleDriverIds(ride).includes(user.id)) {
       throw forbidden('NOT_ELIGIBLE', 'This ride is outside your service areas or your vehicle does not fit the seating arrangement.');
     }

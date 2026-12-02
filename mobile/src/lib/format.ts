@@ -28,6 +28,25 @@ export function cairoDateTime(iso: string) {
   return new Date(iso).toLocaleString(locale(), { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** Today's date in Cairo, YYYY-MM-DD. */
+export function cairoToday() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+}
+
+/** A date with the year, e.g. "31 January 2030". */
+export function longDate(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Driving licence: still valid, ending within 14 days (the server reminds then too), or expired. */
+export function licenseState(expiry: string): { state: 'valid' | 'soon' | 'expired'; days: number } {
+  const [y, m, d] = expiry.split('-').map(Number);
+  const [ty, tm, td] = cairoToday().split('-').map(Number);
+  const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86_400_000);
+  return { state: days < 0 ? 'expired' : days <= 14 ? 'soon' : 'valid', days };
+}
+
 export function timeAgo(iso: string) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return t('just now');

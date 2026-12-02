@@ -384,3 +384,42 @@ CREATE TABLE IF NOT EXISTS place_names (
   en  TEXT PRIMARY KEY,
   ar  TEXT NOT NULL
 );
+
+-- Help & support: a conversation between one person and the Splitt team.
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  ride_id     INTEGER REFERENCES shared_rides(id),
+  category    TEXT NOT NULL CHECK (category IN ('ride','lost_item','payment','safety','account','other')),
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','closed')),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_support_status ON support_tickets (status, updated_at);
+CREATE INDEX IF NOT EXISTS ix_support_user ON support_tickets (user_id, id);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id          INTEGER PRIMARY KEY,
+  ticket_id   INTEGER NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+  author_id   INTEGER NOT NULL REFERENCES users(id),
+  from_team   INTEGER NOT NULL DEFAULT 0,
+  body        TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_support_messages ON support_messages (ticket_id, id);
+
+-- A driver's renewed licence or new car, applied once an admin has checked the new document.
+CREATE TABLE IF NOT EXISTS driver_changes (
+  id          INTEGER PRIMARY KEY,
+  driver_id   INTEGER NOT NULL REFERENCES users(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('license','vehicle')),
+  details     TEXT NOT NULL,             -- JSON: the new licence or car details
+  file_name   TEXT NOT NULL,             -- encrypted photo of the new licence / vehicle licence
+  mime_type   TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+  note        TEXT,
+  created_at  TEXT NOT NULL,
+  decided_at  TEXT,
+  decided_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_driver_changes ON driver_changes (status, driver_id);

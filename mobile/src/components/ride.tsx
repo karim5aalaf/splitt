@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import React, { useState } from 'react';
 import { Image, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
@@ -304,6 +305,12 @@ async function approximateLocation(): Promise<{ lat?: number; lng?: number }> {
   } catch {
     return {};
   }
+}
+
+/** Lost item, a complaint, a payment question: opens Help & support about this ride. */
+export function ReportProblem({ rideId }: { rideId: number }) {
+  return <Button variant="ghost" icon="info" title={t('Report a problem with this ride')} style={{ marginTop: 8 }}
+    onPress={() => router.push({ pathname: '/help', params: { rideId: String(rideId) } })} />;
 }
 
 /** Share-my-trip link (passengers) and SOS (everyone in an active ride). */

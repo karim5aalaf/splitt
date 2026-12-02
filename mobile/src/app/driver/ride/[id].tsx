@@ -5,7 +5,7 @@ import { openInMaps } from '../../../components/MiniMap';
 import { DriverLateWarning, useNoShowAllowed, WaitingTimer } from '../../../components/lateness';
 import { firstStopLabel, rideDestinationLabel } from '../../../components/dropoff';
 import { PickupStopsCard } from '../../../components/pickup';
-import { FareBox, PeopleCard, RatePeople, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
+import { FareBox, PeopleCard, RatePeople, ReportProblem, RideHeader, SafetyActions, SeatMap, Timeline } from '../../../components/ride';
 import { Banner, Button, Card, colors, confirm, ErrorState, Gap, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api, errorMessage } from '../../../lib/api';
 import { cairoTime, egp, num, prettyDate, seatLabel } from '../../../lib/format';
@@ -233,6 +233,7 @@ export default function DriverRide() {
           router.replace('/driver/rides');
         }} />
       ) : null}
+      {mine ? <ReportProblem rideId={ride.id} /> : null}
     </Screen>
   );
 }

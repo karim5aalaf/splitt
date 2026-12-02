@@ -17,6 +17,12 @@ export const config = {
   timezone: 'Africa/Cairo',
   termsVersion: '2026-12-v3', // keep equal to LEGAL_DOCS.terms.version
 
+  // Help & support contacts shown in the app (leave empty to show only in-app messages).
+  // WhatsApp: the number in international form without + (e.g. 201001234567).
+  support: { phone: env.SUPPORT_PHONE ?? '', whatsapp: env.SUPPORT_WHATSAPP ?? '', email: env.SUPPORT_EMAIL ?? '' },
+  // Drivers are reminded this many days before their driving licence expires.
+  licenseReminderDays: 14,
+
   // No-show policy (owner decision): the passenger who came decides within this many minutes
   // whether to travel alone and pay the full fare; otherwise the driver may cancel.
   soloDecisionMinutes: 10,

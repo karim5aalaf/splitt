@@ -25,6 +25,11 @@ export function time(lang, hhmm) {
   return new Date(Date.UTC(2026, 0, 1, h, m)).toLocaleTimeString(LOCALES[lang], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
 }
 
+const SUPPORT_TOPICS = {
+  en: { ride: 'a ride', lost_item: 'a lost item', payment: 'payment or wallet', safety: 'safety', account: 'their account', other: 'something else' },
+  ar: { ride: 'رحلة', lost_item: 'شيء مفقود', payment: 'الدفع أو المحفظة', safety: 'السلامة', account: 'حسابه', other: 'موضوع آخر' },
+};
+
 const seat = (lang, s) => (lang === 'ar' ? (s === 'front' ? 'المقعد الأمامي' : 'المقعد الخلفي') : s === 'front' ? 'front seat' : 'rear seat');
 
 const CLOSED_REASONS = {
@@ -251,6 +256,34 @@ export const TEMPLATES = {
     en: (p) => ({ title: 'Payout sent', body: `${money('en', p.amount)} from your wallet was paid out to you.` }),
     ar: (p) => ({ title: 'تم تحويل أرباحك', body: `تم صرف ${money('ar', p.amount)} من محفظتك.` }),
   },
+  support_new: {
+    en: (p) => ({ title: 'New message for support', body: `${p.name} wrote about: ${SUPPORT_TOPICS.en[p.category] ?? p.category}.` }),
+    ar: (p) => ({ title: 'رسالة جديدة للدعم', body: `كتب ${p.name} بخصوص: ${SUPPORT_TOPICS.ar[p.category] ?? p.category}.` }),
+  },
+  support_reply: {
+    en: () => ({ title: 'Splitt support replied', body: 'Open Help & support to read the answer.' }),
+    ar: () => ({ title: 'رد فريق دعم Splitt', body: 'افتح المساعدة والدعم لقراءة الرد.' }),
+  },
+  driver_change_new: {
+    en: (p) => ({ title: p.kind === 'license' ? 'Renewed licence to check' : 'New car to check', body: `${p.name} sent new ${p.kind === 'license' ? 'licence' : 'car'} details and a photo.` }),
+    ar: (p) => ({ title: p.kind === 'license' ? 'رخصة مجددة للمراجعة' : 'سيارة جديدة للمراجعة', body: `أرسل ${p.name} بيانات ${p.kind === 'license' ? 'الرخصة' : 'السيارة'} الجديدة مع صورة.` }),
+  },
+  driver_change_approved: {
+    en: (p) => ({ title: p.kind === 'license' ? 'Licence updated' : 'Car updated', body: p.kind === 'license' ? 'Your renewed driving licence is approved.' : 'Your new car is approved. Passengers now see its details.' }),
+    ar: (p) => ({ title: p.kind === 'license' ? 'تم تحديث الرخصة' : 'تم تحديث السيارة', body: p.kind === 'license' ? 'تمت الموافقة على رخصة القيادة المجددة.' : 'تمت الموافقة على سيارتك الجديدة. يرى الركاب بياناتها الآن.' }),
+  },
+  driver_change_rejected: {
+    en: (p) => ({ title: p.kind === 'license' ? 'Licence update not approved' : 'Car update not approved', body: `${p.note} You can send it again from Profile.` }),
+    ar: (p) => ({ title: p.kind === 'license' ? 'لم تتم الموافقة على تحديث الرخصة' : 'لم تتم الموافقة على تحديث السيارة', body: `${p.note} يمكنك إرساله مرة أخرى من الملف الشخصي.` }),
+  },
+  license_expiring: {
+    en: (p) => ({ title: 'Your driving licence expires soon', body: `It expires on ${date('en', p.date)}. Renew it and update it in Profile so you can keep accepting rides.` }),
+    ar: (p) => ({ title: 'رخصة القيادة ستنتهي قريبًا', body: `تنتهي يوم ${date('ar', p.date)}. جددها وحدّثها من الملف الشخصي لتستمر في قبول الرحلات.` }),
+  },
+  license_expired: {
+    en: () => ({ title: 'Your driving licence has expired', body: 'You cannot accept rides until you update your renewed licence in Profile.' }),
+    ar: () => ({ title: 'انتهت رخصة القيادة', body: 'لا يمكنك قبول رحلات حتى تحدّث رخصتك المجددة من الملف الشخصي.' }),
+  },
   sos_alert: {
     en: (p) => ({ title: '🚨 SOS on ride #' + p.rideId, body: `${p.name} pressed SOS. ${p.note ?? ''}`.trim() }),
     ar: (p) => ({ title: '🚨 استغاثة في الرحلة رقم ' + p.rideId, body: `${p.name} ضغط زر الاستغاثة. ${p.note ?? ''}`.trim() }),
@@ -270,6 +303,7 @@ const AR_COUNTED = {
   'دقيقة': ['دقيقة واحدة', 'دقيقتان', 'دقائق'],
   'ساعة': ['ساعة واحدة', 'ساعتان', 'ساعات'],
   'رحلة': ['رحلة واحدة', 'رحلتان', 'رحلات'],
+  'يوم': ['يوم واحد', 'يومان', 'أيام'],
 };
 
 /** Arabic texts: Arabic digits (ride numbers, minutes) and correctly counted words. */
@@ -277,7 +311,7 @@ export function arabicText(s) {
   if (typeof s !== 'string') return s;
   return s
     .replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)))
-    .replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة)(?![ء-ي])/g, (all, pre, digits, word) => {
+    .replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة|يوم)(?![ء-ي])/g, (all, pre, digits, word) => {
       const n = Number(digits.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)));
       const [one, two, few] = AR_COUNTED[word];
       if (n === 1) return pre + one;

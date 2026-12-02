@@ -111,9 +111,14 @@ export const api = {
 };
 
 /** Admin: opens an uploaded identity document (authenticated download). Web only for now. */
-export async function openDocument(userId: number, docType: string): Promise<boolean> {
+export function openDocument(userId: number, docType: string): Promise<boolean> {
+  return openAdminFile(`/admin/users/${userId}/documents/${docType}`);
+}
+
+/** Admin: opens any protected file the server sends (document photos). Web only for now. */
+export async function openAdminFile(path: string): Promise<boolean> {
   if (Platform.OS !== 'web') return false;
-  const res = await fetch(`${API_URL}/admin/users/${userId}/documents/${docType}`, { headers: { Authorization: `Bearer ${authToken}` } });
+  const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${authToken}` } });
   if (!res.ok) throw new ApiError(res.status, 'DOC', 'Could not open the document.');
   window.open(URL.createObjectURL(await res.blob()), '_blank');
   return true;

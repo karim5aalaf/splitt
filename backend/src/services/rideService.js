@@ -104,8 +104,9 @@ export function eligibleDriverIds(ride) {
     `SELECT u.id, d.front_passenger_seats, d.rear_seats FROM users u
        JOIN driver_profiles d ON d.user_id = u.id
        JOIN driver_service_areas s ON s.driver_id = u.id AND s.area_id = ?
-     WHERE u.role = 'driver' AND u.verification_status = 'approved' AND u.is_active = 1`,
-    cp.area_id,
+     WHERE u.role = 'driver' AND u.verification_status = 'approved' AND u.is_active = 1
+       AND d.license_expiry >= ?`, // the licence must still be valid on the day of the ride
+    cp.area_id, ride.travel_date,
   ).filter((d) => vehicleFits(d, ride.required_front_seats, ride.required_rear_seats)).map((d) => d.id);
 }
 

@@ -27,9 +27,10 @@ const AR_COUNTED: Record<string, [string, string, string]> = {
   'دقيقة': ['دقيقة واحدة', 'دقيقتان', 'دقائق'],
   'ساعة': ['ساعة واحدة', 'ساعتان', 'ساعات'],
   'رحلة': ['رحلة واحدة', 'رحلتان', 'رحلات'],
+  'يوم': ['يوم واحد', 'يومان', 'أيام'],
 };
 export function arabicCounts(s: string): string {
-  return s.replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة)(?![ء-ي])/g, (all, pre: string, digits: string, word: string) => {
+  return s.replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة|يوم)(?![ء-ي])/g, (all, pre: string, digits: string, word: string) => {
     const n = Number(digits.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)));
     const [one, two, few] = AR_COUNTED[word];
     if (n === 1) return pre + one;

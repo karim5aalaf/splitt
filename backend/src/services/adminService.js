@@ -231,7 +231,7 @@ export function updateDestination(id, raw) {
 
 // ---------- Users & verification ----------
 export function listUsers({ status, role } = {}) {
-  let sql = "SELECT * FROM users WHERE role <> 'admin'";
+  let sql = "SELECT * FROM users WHERE role <> 'admin' AND deleted_at IS NULL";
   const p = [];
   if (status) { sql += ' AND verification_status = ?'; p.push(status); }
   if (role) { sql += ' AND role = ?'; p.push(role); }

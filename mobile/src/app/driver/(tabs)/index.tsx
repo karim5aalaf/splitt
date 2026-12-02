@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { firstStopLabel, rideDestinationLabel } from '../../../components/dropoff';
 import React from 'react';
 import { Text, View } from 'react-native';
-import { PendingApproval } from '../../../components/shared-screens';
+import { LicenseNotice, PendingApproval } from '../../../components/shared-screens';
 import { Badge, Button, Card, colors, confirm, Empty, ErrorState, InfoRow, Loading, Muted, notifyUser, Row, Screen } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { cairoTime, egp, genderLabel, num, prettyDate, prettyTime, seatLabel } from '../../../lib/format';
@@ -38,6 +38,7 @@ export default function DriverRequests() {
 
   return (
     <Screen refreshing={loading} onRefresh={reload}>
+      <LicenseNotice user={user} withAction />
       <Muted style={{ marginBottom: 10 }}>{t('Confirmed passenger pairs in your service areas. Every ride has exactly 2 passengers, going to the same place or to two places up to 3 km apart.')}</Muted>
       {error ? <ErrorState message={error} onRetry={reload} /> : null}
       {!data && loading ? <Loading /> : null}
