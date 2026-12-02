@@ -36,7 +36,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Splitt needs access to your photos so you can upload your ID and vehicle documents."
+          "photosPermission": "Splitt needs access to your photos so you can upload your ID and vehicle documents.",
+          "cameraPermission": "Splitt uses the camera so you can photograph your ID and vehicle documents.",
+          "microphonePermission": false
         }
       ],
       [

@@ -1159,4 +1159,9 @@ export const AR: Record<string, string> = {
   "Show meeting points ({n})": "عرض نقاط التجمع ({n})",
   "Disable {name}?": "تعطيل {name}؟",
   "It will no longer be offered as a meeting point. Rides already matched there keep it.": "لن تُعرض كنقطة تجمع بعد الآن. الرحلات التي تم توفيقها عندها تحتفظ بها.",
+  "Add a photo": "إضافة صورة",
+  "Take a photo": "التقاط صورة",
+  "Choose from gallery": "اختيار من المعرض",
+  "Camera not allowed": "الكاميرا غير مسموح بها",
+  "Allow Splitt to use the camera in your phone settings, or choose a photo from your gallery.": "اسمح لـ Splitt باستخدام الكاميرا من إعدادات هاتفك، أو اختر صورة من المعرض.",
 };

@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Animated, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Animated, Platform, Pressable, Text, View } from 'react-native';
 import { api, errorMessage } from '../lib/api';
 import { DOC_LABELS, egp, genderLabel, reputationText, timeAgo } from '../lib/format';
 import { type Lang, t, listSep } from '../lib/i18n';
@@ -55,8 +55,27 @@ export function NotificationsScreen({ role }: { role: Role }) {
   );
 }
 
+/** On a phone: take a photo with the camera or choose one from the gallery (the web only has files). */
+function choosePhotoSource(): Promise<'camera' | 'library' | null> {
+  if (Platform.OS === 'web') return Promise.resolve('library');
+  return new Promise((resolve) =>
+    Alert.alert(t('Add a photo'), undefined, [
+      { text: t('Take a photo'), onPress: () => resolve('camera') },
+      { text: t('Choose from gallery'), onPress: () => resolve('library') },
+      { text: t('Back'), style: 'cancel', onPress: () => resolve(null) },
+    ], { cancelable: true, onDismiss: () => resolve(null) }),
+  );
+}
+
 async function pickAndUpload(path: string, name: string): Promise<boolean> {
-  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+  const source = await choosePhotoSource();
+  if (!source) return false;
+  if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+    await notifyUser(t('Camera not allowed'), t('Allow Splitt to use the camera in your phone settings, or choose a photo from your gallery.'));
+    return false;
+  }
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
+  const res = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (res.canceled || !res.assets?.[0]) return false;
   const asset = res.assets[0];
   const form = new FormData();
