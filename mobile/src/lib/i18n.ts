@@ -19,7 +19,24 @@ export function t(text: string, params?: Record<string, string | number>): strin
   const show = (v: string | number) => (typeof v === 'number' && current === 'ar'
     ? v.toLocaleString('ar-EG', { useGrouping: false, maximumFractionDigits: 2 }) : String(v));
   if (params) for (const [k, v] of Object.entries(params)) out = out.split(`{${k}}`).join(show(v));
-  return out;
+  return params && current === 'ar' ? arabicCounts(out) : out;
+}
+
+/** Arabic counted words: 1 → "دقيقة واحدة", 2 → "دقيقتان", 3–10 → "دقائق" (11 and up keep the singular). */
+const AR_COUNTED: Record<string, [string, string, string]> = {
+  'دقيقة': ['دقيقة واحدة', 'دقيقتان', 'دقائق'],
+  'ساعة': ['ساعة واحدة', 'ساعتان', 'ساعات'],
+  'رحلة': ['رحلة واحدة', 'رحلتان', 'رحلات'],
+};
+export function arabicCounts(s: string): string {
+  return s.replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة)(?![ء-ي])/g, (all, pre: string, digits: string, word: string) => {
+    const n = Number(digits.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)));
+    const [one, two, few] = AR_COUNTED[word];
+    if (n === 1) return pre + one;
+    if (n === 2) return pre + two;
+    if (n >= 3 && n <= 10) return `${pre}${digits} ${few}`;
+    return all;
+  });
 }
 
 /** Translation for an API error code, if we have one. */

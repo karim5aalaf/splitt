@@ -262,5 +262,27 @@ export function render(type, lang, params) {
   if (!t) throw new Error(`Unknown notification type ${type}`);
   const out = (t[lang] ?? t.en)(params ?? {});
   if (!out) throw new Error(`Template ${type} produced nothing for ${JSON.stringify(params)}`);
-  return out;
+  return lang === 'ar' && t.ar ? { ...out, title: arabicText(out.title), body: arabicText(out.body) } : out;
+}
+
+/** Arabic counted words: 1 → "دقيقة واحدة", 2 → "دقيقتان", 3–10 → "دقائق" (11 and up keep the singular). */
+const AR_COUNTED = {
+  'دقيقة': ['دقيقة واحدة', 'دقيقتان', 'دقائق'],
+  'ساعة': ['ساعة واحدة', 'ساعتان', 'ساعات'],
+  'رحلة': ['رحلة واحدة', 'رحلتان', 'رحلات'],
+};
+
+/** Arabic texts: Arabic digits (ride numbers, minutes) and correctly counted words. */
+export function arabicText(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(/[0-9]/g, (d) => String.fromCharCode(0x0660 + Number(d)))
+    .replace(/(^|[^٠-٩٫])([٠-٩]+) (دقيقة|ساعة|رحلة)(?![ء-ي])/g, (all, pre, digits, word) => {
+      const n = Number(digits.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)));
+      const [one, two, few] = AR_COUNTED[word];
+      if (n === 1) return pre + one;
+      if (n === 2) return pre + two;
+      if (n >= 3 && n <= 10) return `${pre}${digits} ${few}`;
+      return all;
+    });
 }

@@ -13,8 +13,8 @@ export function notify(userId, type, params = {}, data = {}) {
   const lang = one('SELECT language FROM users WHERE id = ?', userId)?.language ?? 'en';
   const { title, body } = render(type, lang, localizeParams(params, lang));
   const info = run(
-    'INSERT INTO notifications (user_id, type, title, body, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    userId, type, title, body, JSON.stringify(data), now().toISOString(),
+    'INSERT INTO notifications (user_id, type, title, body, data, params, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    userId, type, title, body, JSON.stringify(data), JSON.stringify(params ?? {}), now().toISOString(),
   );
   if (config.pushEnabled) setImmediate(() => sendPush(userId, title, body, { ...data, type }).catch((e) => reportError(e, 'Push notification failed')));
   return Number(info.lastInsertRowid);
@@ -58,13 +58,24 @@ export function listNotifications(userId, { limit = 50, unreadOnly = false } = {
     userId, limit,
   );
   const unread = one('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL', userId).n;
+  const lang = one('SELECT language FROM users WHERE id = ?', userId)?.language ?? 'en';
   return {
     unread,
     items: rows.map((r) => ({
-      id: r.id, type: r.type, title: r.title, body: r.body,
+      id: r.id, type: r.type, ...inLanguage(r, lang),
       data: r.data ? JSON.parse(r.data) : {}, read: !!r.read_at, createdAt: r.created_at,
     })),
   };
+}
+
+/** An alert in the user's current language (alerts saved before params were kept stay as written). */
+function inLanguage(r, lang) {
+  if (!r.params) return { title: r.title, body: r.body };
+  try {
+    return render(r.type, lang, localizeParams(JSON.parse(r.params), lang));
+  } catch {
+    return { title: r.title, body: r.body };
+  }
 }
 
 export function markRead(userId, id) {

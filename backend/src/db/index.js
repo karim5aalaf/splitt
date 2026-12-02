@@ -40,6 +40,7 @@ function renameColumns(d) {
 
 /** Columns added after the first release. ADD COLUMN is idempotent here: we skip existing ones. */
 const MIGRATIONS = [
+  ['notifications', 'params', 'TEXT'], // raw values, so an alert can be shown again in another language
   ['users', 'language', "TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','ar'))"],
   ['users', 'payment_method', "TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash','wallet'))"],
   ['ride_requests', 'flex_minutes', 'INTEGER NOT NULL DEFAULT 0 CHECK (flex_minutes IN (0,15,30))'],

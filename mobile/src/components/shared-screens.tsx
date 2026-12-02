@@ -7,7 +7,7 @@ import { DOC_LABELS, egp, genderLabel, reputationText, timeAgo } from '../lib/fo
 import { type Lang, t, listSep } from '../lib/i18n';
 import { Icon } from './Icon';
 import { useToggleAnim } from './motion';
-import { routeForNotification } from '../lib/push';
+import { routeForNotification } from '../lib/notificationRoute';
 import { useLoader, useSession } from '../lib/session';
 import type { NotificationItem, Profile, Role } from '../lib/types';
 import { Badge, Banner, Button, Card, Chips, colors, Empty, ErrorState, H1, IconBubble, InfoRow, Loading, Muted, notifyUser, Row, Screen, SectionTitle } from './ui';
@@ -289,7 +289,7 @@ export function ProfileScreen() {
         <Badge label={user.role === 'driver' ? t('Driver') : user.role === 'admin' ? t('Admin') : t('Passenger')} tone="info" />
         <Badge label={user.verificationStatus === 'approved' ? t('Verified') : user.verificationStatus === 'rejected' ? t('Needs attention') : t('Pending review')} tone={statusTone} />
       </Row>
-      {user.reputation ? <Muted style={{ marginBottom: 12 }}>{reputationText(user.reputation)} · {t('{n} completed rides', { n: user.reputation.completedRides })}</Muted> : null}
+      {user.reputation ? <Muted style={{ marginBottom: 12 }}>{reputationText(user.reputation)} · {user.reputation.completedRides === 1 ? t('1 completed ride') : t('{n} completed rides', { n: user.reputation.completedRides })}</Muted> : null}
       <VerificationBanner user={user} onProfile />
       {user.role !== 'admin' && docsFirst ? (
         // Missing or rejected documents come first on the profile, so they're impossible to miss.

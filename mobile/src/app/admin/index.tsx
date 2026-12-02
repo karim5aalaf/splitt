@@ -96,7 +96,7 @@ export default function AdminOverview() {
         {dueByDriver.length === 0 ? <Muted>{t('No outstanding fees.')}</Muted> : null}
         {dueByDriver.map((d) => (
           <Row key={d.id} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-            <Text style={{ flex: 1, color: colors.text }}>{d.name} · {t('{n} ride(s)', { n: num(d.count) })} · {egp(d.total)}</Text>
+            <Text style={{ flex: 1, color: colors.text }}>{d.name} · {d.count === 1 ? t('1 ride') : t('{n} rides', { n: num(d.count) })} · {egp(d.total)}</Text>
             <Button small variant="secondary" title={t('Mark collected')} onPress={async () => {
               if (!(await confirm(t('Mark collected'), t('Confirm that {name} paid {amount} in Splitt fees in cash.', { name: d.name, amount: egp(d.total) })))) return;
               await api.post(`/admin/drivers/${d.id}/settle-fees`);

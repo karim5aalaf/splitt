@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
+import { arabicText, render } from '../src/i18n/notifications.js';
 import { as, freshApp, ids, setNow, sql, tokens, TOMORROW } from './helpers.js';
 
 after(() => setNow(null));
@@ -43,6 +44,22 @@ describe('place names in Arabic', () => {
     assert.ok(ar.checkpoints.some((c) => c.name === 'البوابة الجديدة'));
     await as(api, t.admin).post('/admin/place-names').send({ en: 'Test Gate', ar: '' });
     assert.ok((await api.get('/meta').set('Accept-Language', 'ar')).body.checkpoints.some((c) => c.name === 'Test Gate'), 'an empty Arabic name falls back to English');
+  });
+
+  it('alerts follow the language the user picks now, with Arabic digits and counts', async () => {
+    const r = await as(api, t.mariam).post('/passenger/requests')
+      .send({ travelDate: TOMORROW, arrivalTime: '09:00', destinationId: ids.dest('MSA University') });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal((await as(api, t.ahmed).post('/passenger/join-requests').send({ targetRequestId: r.body.request.id })).status, 201);
+    const en = (await as(api, t.mariam).get('/notifications')).body.items[0];
+    assert.equal(en.title, 'A passenger wants to share your ride');
+    await as(api, t.mariam).patch('/me').send({ language: 'ar' });
+    const ar = (await as(api, t.mariam).get('/notifications')).body.items[0];
+    assert.equal(ar.title, 'راكب يريد مشاركة رحلتك');
+    assert.match(ar.body, /مسجد الحصري/);
+    assert.equal(arabicText('انتظرك السائق 7 دقيقة'), 'انتظرك السائق ٧ دقائق');
+    assert.equal(arabicText('1 دقيقة · 2 ساعة · 15 دقيقة'), 'دقيقة واحدة · ساعتان · ١٥ دقيقة');
+    assert.equal(render('sos_alert', 'ar', { rideId: 12, name: 'مريم' }).title, '🚨 استغاثة في الرحلة رقم ١٢');
   });
 
   it('Arabic search finds Splitt destinations', async () => {
