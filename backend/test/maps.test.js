@@ -145,11 +145,11 @@ describe('free OpenStreetMap provider', () => {
     assert.ok(s.status === 200 || s.status === 404);
     assert.equal(res.provider, 'osm');
     assert.equal(res.results[0].destinationId, MSA(), 'Splitt popular destination first');
-    const mapHit = res.results.find((r) => r.source === 'osm' && r.title.startsWith('MSA University New'));
-    const chosen = (await as(api, t.ahmed).get(`/places/${mapHit.placeId}`).query({ purpose: 'destination' })).body;
-    assert.equal(chosen.destination.id, MSA(), 'within 300 m of the existing MSA → same destination, so riders can match');
+    // The map's "MSA University New..." is within 300 m of Splitt's MSA: it is not listed a second time.
+    assert.ok(!res.results.some((r) => r.source === 'osm' && r.title.startsWith('MSA University New')), 'a map result at the same spot is not repeated');
 
-    const tahrir = res.results.length ? (await as(api, t.ahmed).get('/places/search').query({ q: 'Tahrir' })).body.results.find((r) => r.title === 'Tahrir Square') : null;
+    // A map place that is not one of Splitt's (searching "Tahrir" would list Splitt's own Tahrir Square instead).
+    const tahrir = res.results.find((r) => r.title === 'Tahrir Square');
     const d1 = (await as(api, t.ahmed).get(`/places/${tahrir.placeId}`).query({ purpose: 'destination' })).body.destination;
     const d2 = (await as(api, t.omar).get(`/places/${tahrir.placeId}`).query({ purpose: 'destination' })).body.destination;
     assert.equal(d1.id, d2.id);
