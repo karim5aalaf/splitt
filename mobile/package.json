@@ -1,6 +1,7 @@
 {
   "name": "splitt-mobile",
   "version": "1.0.0",
+  "license": "UNLICENSED",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {

@@ -1,6 +1,7 @@
 {
   "name": "splitt-backend",
   "version": "1.0.0",
+  "license": "UNLICENSED",
   "private": true,
   "description": "Splitt two-passenger ride-sharing API",
   "type": "module",

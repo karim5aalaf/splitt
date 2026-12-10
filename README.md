@@ -4,6 +4,28 @@ Two passengers going to the same place (or places up to 3 km apart) at the same 
 
 **Plain-language guide to everything the app does: [docs/00-app-guide.md](docs/00-app-guide.md).**
 
+| Welcome | Book a shared ride | Find rides |
+|---|---|---|
+| <img src="docs/screenshots/welcome-en.png" width="240" alt="Welcome screen"> | <img src="docs/screenshots/passenger-book.png" width="240" alt="Booking a shared ride"> | <img src="docs/screenshots/passenger-find.png" width="240" alt="Finding rides by area and destination"> |
+
+| Arabic | Wallet | Driver earnings |
+|---|---|---|
+| <img src="docs/screenshots/passenger-home-ar.png" width="240" alt="Passenger trips in Arabic"> | <img src="docs/screenshots/passenger-wallet.png" width="240" alt="Passenger wallet"> | <img src="docs/screenshots/driver-earnings.png" width="240" alt="Driver earnings"> |
+
+**Admin: reviewing a new driver's documents** (sample data)
+
+![Admin verification screen](docs/screenshots/admin-people.png)
+
+### Highlights
+
+- **One app, three roles:** passengers, drivers and admins, on iOS, Android and the web (Expo / React Native), in English and Arabic (right-to-left).
+- **Matching:** two passengers going to the same place, or to places up to 3 km apart, at the same time; meeting points near each passenger or home pickup; women-only rides; repeating bookings.
+- **Money:** fare split 50/50, cash or in-app wallet (reserved on match, refunded on cancel), no-show rules, and a fixed EGP 5 fee per completed ride for drivers.
+- **Safety:** driver and passenger ID verification with document photos, ratings, trip sharing, SOS, checkpoint photos and live driver position.
+- **Backend:** Node.js and Express with SQLite; every business rule is enforced on the server; **190 automated tests**.
+- **Ready for launch:** Terms, Privacy Policy and Driver Agreement in English and Arabic, plus a launch guide (server, SMS, push notifications, backups).
+
+
 * `backend/` — Node.js 22.13+ API (Express, built-in SQLite). All business rules are enforced here.
 * `mobile/` — Expo SDK 58 / React Native app: passenger, driver and admin experiences in English and Arabic (RTL). Runs on iOS, Android and web.
 * `docs/01-requirements-and-decisions.md` — rule-by-rule analysis, the 26 open decisions and the defaults chosen.
@@ -111,7 +133,7 @@ The key stays on the server: the app never sees it (map images come through `/ma
 
 ```bash
 cd backend
-npm test             # 122 tests: the owner's Test Run checklist end to end, domain rules, HTTP workflows, edge cases, phase-2 features, no-show rules, legal consent, maps (fake network), SMS codes, lockout, encryption, security and every endpoint's error paths
+npm test             # 190 tests: the owner's Test Run checklist end to end, domain rules, HTTP workflows, edge cases, phase-2 features, no-show rules, legal consent, maps (fake network), SMS codes, lockout, encryption, security and every endpoint's error paths
 ```
 
 ```bash
@@ -119,3 +141,9 @@ cd mobile
 npx tsc --noEmit     # typecheck
 npm run i18n:check   # every UI string has an Arabic translation
 ```
+
+## License
+
+**All rights reserved.** This code is published so you can see how I work. You may view it and run it locally to evaluate it, but not copy, reuse, resell or host it without my written permission. See [LICENSE](LICENSE).
+
+The mobile app was started from Expo's open-source app template (MIT license, © 650 Industries).
